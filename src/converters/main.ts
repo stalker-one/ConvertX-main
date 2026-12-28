@@ -9,6 +9,7 @@ import {
   splitFileName,
 } from "../helpers/normalizeFiletype";
 import { convert as convertassimp, properties as propertiesassimp } from "./assimp";
+import { convert as convertBuiltin, properties as propertiesBuiltin } from "./builtin";
 import { convert as convertCalibre, properties as propertiesCalibre } from "./calibre";
 import { convert as convertDasel, properties as propertiesDasel } from "./dasel";
 import { convert as convertDjvu, properties as propertiesDjvu } from "./djvu";
@@ -66,6 +67,11 @@ const properties: Record<
     ) => unknown;
   }
 > = {
+  // Pure Node.js engine for PDF, Markdown, HTML, CSV, JSON (no API keys or missing binaries)
+  builtin: {
+    properties: propertiesBuiltin,
+    converter: convertBuiltin,
+  },
   // Prioritize Inkscape for EMF files as it handles them better than ImageMagick
   inkscape: {
     properties: propertiesInkscape,
@@ -250,7 +256,10 @@ async function mainConverter(
 
   let converterFunc: (typeof properties)["libjxl"]["converter"] | undefined;
 
-  if (converterName) {
+  if (converterName === "imagemagick" && convertTo === "pdf") {
+    converterFunc = properties.builtin?.converter;
+    converterName = "builtin";
+  } else if (converterName) {
     converterFunc = properties[converterName]?.converter;
   } else {
     // Iterate over each converter in properties

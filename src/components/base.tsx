@@ -63,6 +63,14 @@ export const BaseHtml = ({
             <a href={`${webroot}/history`} class="hover:text-ink transition-colors whitespace-nowrap">
               History
             </a>
+            <a
+              href="https://github.com/stalker-one/ConvertX-main"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hover:text-ink transition-colors whitespace-nowrap"
+            >
+              GitHub
+            </a>
             <button
               type="button"
               data-theme-toggle="true"
