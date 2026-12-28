@@ -16,7 +16,13 @@ import {
   UNAUTHENTICATED_USER_SHARING,
   WEBROOT,
 } from "../helpers/env";
-import { POPULAR_TOOLS, TOOL_CATEGORIES, type ToolCategory } from "../helpers/popularTools";
+import {
+  getCatalogStats,
+  getFullToolCatalog,
+  getToolCategoryAccent,
+  TOOL_CATEGORIES,
+  type ToolCategory,
+} from "../helpers/popularTools";
 import { type AuthUser, sendHtml, verifyAuthToken } from "../services/user";
 import { FIRST_RUN } from "./user";
 
@@ -24,65 +30,62 @@ function ToolIcon({ category }: { category: ToolCategory }) {
   if (category === "image") {
     return (
       <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25z"
-        />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25z" />
       </svg>
     );
   }
   if (category === "video") {
     return (
       <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z"
-        />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z" />
       </svg>
     );
   }
   if (category === "audio") {
     return (
       <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          d="M9 9l10.5-3m0 6.553v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 11-.99-3.467l2.31-.66a2.25 2.25 0 001.632-2.163zm0 0V2.25L9 5.25v10.303m0 0v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 01-.99-3.467l2.31-.66A2.25 2.25 0 009 15.553z"
-        />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9 9l10.5-3m0 6.553v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 11-.99-3.467l2.31-.66a2.25 2.25 0 001.632-2.163zm0 0V2.25L9 5.25v10.303m0 0v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 01-.99-3.467l2.31-.66A2.25 2.25 0 009 15.553z" />
       </svg>
     );
   }
   if (category === "pdf") {
     return (
       <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
-        />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
       </svg>
     );
   }
   if (category === "data") {
     return (
       <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0112 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125m19.5 0v1.5c0 .621-.504 1.125-1.125 1.125M2.25 5.625v1.5c0 .621.504 1.125 1.125 1.125m0 0h17.25m-17.25 0h7.5c.621 0 1.125.504 1.125 1.125M3.375 8.25c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125m17.25-3.75h-7.5c-.621 0-1.125.504-1.125 1.125m8.625-1.125c.621 0 1.125.504 1.125 1.125v1.5c0 .621-.504 1.125-1.125 1.125"
-        />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0112 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125" />
+      </svg>
+    );
+  }
+  if (category === "vector") {
+    return (
+      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763" />
+      </svg>
+    );
+  }
+  if (category === "ebook") {
+    return (
+      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
+      </svg>
+    );
+  }
+  if (category === "3d") {
+    return (
+      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
       </svg>
     );
   }
   return (
     <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-      <path
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"
-      />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
     </svg>
   );
 }
@@ -157,7 +160,8 @@ export async function rootRoutes(fastify: FastifyInstance) {
 
     const allTargets = getAllTargets();
     const totalConverters = Object.keys(allTargets).length;
-    const totalFormats = new Set(Object.values(allTargets).flat()).size;
+    const stats = getCatalogStats();
+    const initialTools = getFullToolCatalog().slice(0, 24);
 
     return sendHtml(
       reply,
@@ -173,14 +177,14 @@ export async function rootRoutes(fastify: FastifyInstance) {
           />
 
           <main class="w-full flex-1">
-            {/* Hero Section — Clean TinyWow search-first focal anchor */}
+            {/* Hero Section */}
             <section class="border-b border-line bg-subtle">
               <div class="mx-auto flex w-full max-w-4xl flex-col items-center px-4 py-12 text-center sm:px-6 sm:py-16">
                 <h1 class="max-w-2xl text-3xl font-extrabold tracking-tight text-ink sm:text-5xl sm:leading-tight">
                   Free tools to convert any file easily
                 </h1>
                 <p class="mt-4 max-w-xl text-base text-ink-secondary sm:text-lg">
-                  Convert images, video, audio, and documents directly from your browser, desktop, or phone.
+                  Search {stats.total.toLocaleString()}+ conversion tools for images, video, audio, PDF, documents, ebooks, and 3D files.
                 </p>
 
                 {/* Central Search Bar */}
@@ -202,25 +206,31 @@ export async function rootRoutes(fastify: FastifyInstance) {
                   <input
                     id="tool-search"
                     type="search"
-                    placeholder="Search conversion tools (e.g. PNG to JPG, MP4 to MP3, PDF)"
+                    placeholder="Search 1,000+ tools (e.g. PNG to JPG, FLAC to MP3, HEIC, PDF)"
                     autocomplete="off"
                     class="h-13 w-full rounded-xl border border-line-strong bg-card pl-12 pr-4 text-sm text-ink shadow-xs placeholder:text-ink-muted transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 sm:text-base"
                   />
                 </div>
 
-                {/* Unboxed quiet summary line (zero pills) */}
+                {/* Unboxed quiet summary line */}
                 <p class="mt-5 text-xs text-ink-muted sm:text-sm tabular-nums">
-                  {totalConverters} engines · {totalFormats}+ output formats · No signup required
+                  {stats.total.toLocaleString()}+ tools · {stats.ready.toLocaleString()} ready right now · {totalConverters} engines · Zero API keys
                 </p>
               </div>
             </section>
 
-            {/* Quick Tool Cards Grid */}
+            {/* All 1,000+ Conversion Tools Grid */}
             <section id="tools" class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
-              <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-                <h2 class="text-xl font-bold tracking-tight text-ink sm:text-2xl">
-                  Popular conversion tools
-                </h2>
+              <div class="flex flex-col gap-4">
+                <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-baseline">
+                  <h2 class="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+                    All conversion tools ({stats.total.toLocaleString()}+)
+                  </h2>
+                  <p id="tool-count-label" class="text-xs text-ink-muted tabular-nums sm:text-sm">
+                    Showing {initialTools.length} of {stats.total.toLocaleString()} tools
+                  </p>
+                </div>
+
                 <div
                   role="tablist"
                   aria-label="Filter tools by category"
@@ -248,43 +258,53 @@ export async function rootRoutes(fastify: FastifyInstance) {
                 id="tool-grid"
                 class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
               >
-                {POPULAR_TOOLS.map((tool) => (
-                  <button
-                    type="button"
-                    data-tool-card="true"
-                    data-category={tool.category}
-                    data-from={tool.from}
-                    data-to={tool.to}
-                    data-converter={tool.converter}
-                    data-title={tool.title}
-                    data-search={`${tool.title} ${tool.description} ${tool.categoryLabel} ${tool.from} ${tool.to} ${tool.converter}`.toLowerCase()}
-                    class="group flex h-full cursor-pointer flex-col items-start rounded-xl border border-line bg-card p-5 text-left transition-colors duration-150 hover:border-brand/50 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                  >
-                    <div
-                      class={`flex h-10 w-10 items-center justify-center rounded-lg ${tool.accentBg} ${tool.accentText}`}
+                {initialTools.map((tool) => {
+                  const accent = getToolCategoryAccent(tool.category);
+                  return (
+                    <button
+                      type="button"
+                      data-tool-card="true"
+                      data-category={tool.category}
+                      data-from={tool.from}
+                      data-to={tool.to}
+                      data-converter={tool.converter}
+                      data-title={tool.title}
+                      class="group flex h-full cursor-pointer flex-col items-start rounded-xl border border-line bg-card p-5 text-left transition-colors duration-150 hover:border-brand/50 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                     >
-                      <ToolIcon category={tool.category} />
-                    </div>
-                    <h3 class="mt-4 text-base font-bold text-ink group-hover:text-brand transition-colors" safe>
-                      {tool.title}
-                    </h3>
-                    <p class="mt-1 text-sm leading-relaxed text-ink-secondary" safe>
-                      {tool.description}
-                    </p>
-                    <span class="mt-auto pt-3 text-xs text-ink-muted" safe>
-                      {tool.categoryLabel} · {tool.available ? "Ready" : "Engine missing"}
-                    </span>
-                  </button>
-                ))}
+                      <div
+                        class={`flex h-10 w-10 items-center justify-center rounded-lg ${accent.bg} ${accent.text}`}
+                      >
+                        <ToolIcon category={tool.category} />
+                      </div>
+                      <h3 class="mt-4 text-base font-bold text-ink group-hover:text-brand transition-colors" safe>
+                        {tool.title}
+                      </h3>
+                      <p class="mt-1 text-sm leading-relaxed text-ink-secondary" safe>
+                        {tool.description}
+                      </p>
+                      <span class="mt-auto pt-3 text-xs text-ink-muted" safe>
+                        {tool.categoryLabel} · {tool.available ? "Ready" : tool.converter}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
-              <p
-                id="tool-empty-state"
-                class="mt-8 hidden rounded-xl border border-dashed border-line-strong bg-subtle px-6 py-10 text-center text-sm text-ink-secondary"
-              >
-                No preset tools match your search. Drop any file in the converter below to search all{" "}
-                {totalFormats}+ formats.
-              </p>
+              <div class="mt-8 flex flex-col items-center gap-3">
+                <button
+                  type="button"
+                  id="load-more-tools"
+                  class="btn-secondary px-6 py-2.5"
+                >
+                  Load more tools
+                </button>
+                <p
+                  id="tool-empty-state"
+                  class="hidden w-full rounded-xl border border-dashed border-line-strong bg-subtle px-6 py-10 text-center text-sm text-ink-secondary"
+                >
+                  No tools match that filter. Drop any file in the converter below to search every registered engine.
+                </p>
+              </div>
             </section>
 
             {/* Live Converter Workbench */}
@@ -434,7 +454,7 @@ export async function rootRoutes(fastify: FastifyInstance) {
                   <p class="font-mono text-xs font-medium text-brand tabular-nums">02</p>
                   <h3 class="mt-2 text-base font-bold text-ink">Select target format</h3>
                   <p class="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-                    Start from a popular preset card or pick any output format from the searchable list.
+                    Pick any of the {stats.total.toLocaleString()}+ conversion tools or search by extension.
                   </p>
                 </div>
                 <div>

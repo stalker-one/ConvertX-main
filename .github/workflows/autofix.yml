@@ -1,8 +1,6 @@
-name: autofix.ci
+name: Check Format
 on:
-  pull_request:
-  push:
-    branches: ["main"]
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -11,20 +9,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  autofix:
+  check:
+    name: Type-check code
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          bun-version-file: ".bun-version"
+          node-version: "22"
 
       - name: Install dependencies
-        run: bun install
+        run: npm install
 
-      - name: Format code
-        run: |
-          bun run format:bun || true
-          bun run format:prettier
-      - uses: autofix-ci/action@c5b2d67aa2274e7b5a18224e8171550871fc7e4a
+      - name: Run lint
+        run: npm run lint

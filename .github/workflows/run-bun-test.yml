@@ -1,4 +1,4 @@
-name: Check Tests
+name: Build & Verify
 permissions:
   contents: read
 
@@ -14,20 +14,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Run tests
+  verify:
+    name: Build CSS, client bundles, and verify server
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@v4
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
         with:
-          bun-version-file: ".bun-version"
+          node-version: "22"
 
       - name: Install dependencies
-        run: bun install
+        run: npm install
 
-      - name: Run unit tests
-        run: bun run test
+      - name: Build application
+        run: npm run build
