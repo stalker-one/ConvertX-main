@@ -1,4 +1,5 @@
-import { execFileSync } from "node:child_process";
+import { accessSync, constants } from "node:fs";
+import path from "node:path";
 
 import { getAllInputs, getAllTargets } from "../converters/main";
 
@@ -25,13 +26,18 @@ export interface CatalogTool {
   available: boolean;
 }
 
+const PATH_DIRS = (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
+
 function hasBinary(cmd: string): boolean {
-  try {
-    execFileSync("which", [cmd], { stdio: "ignore" });
-    return true;
-  } catch {
-    return false;
+  for (const dir of PATH_DIRS) {
+    try {
+      accessSync(path.join(dir, cmd), constants.X_OK);
+      return true;
+    } catch {
+      // keep checking
+    }
   }
+  return false;
 }
 
 const HAS_IMAGEMAGICK = hasBinary("magick") || hasBinary("convert");

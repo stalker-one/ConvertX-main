@@ -22,4 +22,4 @@ ENV PORT=3000
 ENV NODE_ENV=production
 ENV ALLOW_UNAUTHENTICATED=true
 
-CMD ["npm", "start"]
+CMD ["node", "dist/server.mjs"]

@@ -7,11 +7,12 @@
   "module": "src/index.tsx",
   "scripts": {
     "dev": "npm run build:css && npm run build:client && tsx watch src/index.tsx",
-    "start": "tsx src/index.tsx",
+    "start": "node dist/server.mjs",
     "build:css": "tailwindcss -i ./src/main.css -o ./public/generated.css",
     "build:client": "node scripts/build-client.mjs",
+    "build:server": "node scripts/build-server.mjs",
     "build:js": "tsc --noEmit",
-    "build": "npm run build:css && npm run build:client && npm run build:js",
+    "build": "npm run build:css && npm run build:client && npm run build:server && npm run build:js",
     "lint": "tsc --noEmit -p tsconfig.json",
     "release:package": "node scripts/package-release.mjs"
   },

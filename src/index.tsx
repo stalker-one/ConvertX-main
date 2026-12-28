@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { rmSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import fastifyCookie from "@fastify/cookie";
@@ -55,7 +55,8 @@ await app.register(fastifyStatic, {
 });
 
 let generatedCss: string | null = null;
-if (process.env.NODE_ENV !== "production") {
+const prebuiltCssPath = path.resolve(process.cwd(), "public", "generated.css");
+if (process.env.NODE_ENV !== "production" && !existsSync(prebuiltCssPath)) {
   try {
     const { generateTailwind } = await import("./helpers/tailwind");
     const result = await generateTailwind();
@@ -108,11 +109,23 @@ app.setErrorHandler((error, _req, reply) => {
   reply.status(statusCode).send({ message: "Internal Server Error" });
 });
 
-const port = Number(process.env.PORT || 3000);
+try {
+  mkdirSync(uploadsDir, { recursive: true });
+  mkdirSync(outputDir, { recursive: true });
+} catch {
+  // Ignore if filesystem is read-only until upload time.
+}
+
+const port = Number(process.env.PORT) || 3000;
 const host = "0.0.0.0";
 
-await app.listen({ port, host });
-console.log(`ConvertX server running at http://${host}:${port}${prefix}`);
+try {
+  await app.listen({ port, host });
+  console.log(`ConvertX server running at http://${host}:${port}${prefix}`);
+} catch (err) {
+  console.error("Failed to start ConvertX server:", err);
+  process.exit(1);
+}
 
 const MILLISECONDS_PER_HOUR = 60 * 60 * 1000;
 const autoDeleteIntervalMs = AUTO_DELETE_EVERY_N_HOURS * MILLISECONDS_PER_HOUR;
