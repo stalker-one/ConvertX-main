@@ -6,7 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v1.0.0). Leave blank to use package.json version."
+        description: "Release tag (e.g. v1.1.0). Leave blank to use package.json version."
+        required: false
+        type: string
+      app_url:
+        description: "Live web app URL wrapped by desktop & mobile apps."
         required: false
         type: string
       prerelease:
@@ -23,22 +27,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build, Package & Publish GitHub Release
+  prepare:
+    name: Prepare release metadata
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      app_url: ${{ steps.meta.outputs.app_url }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Determine release version & tag
-        id: version
+      - name: Compute version, code, and live URL
+        id: meta
         shell: bash
         run: |
           PKG_VERSION=$(node -p "require('./package.json').version")
@@ -50,8 +52,31 @@ jobs:
             TAG="v${PKG_VERSION}"
           fi
           CLEAN_VERSION="${TAG#v}"
+          VERSION_CODE=$(node -e "const p='${CLEAN_VERSION}'.split('.').map(n=>parseInt(n,10)||0); console.log(Math.max(1,(p[0]||0)*10000+(p[1]||0)*100+(p[2]||0)));")
+          APP_URL="${{ inputs.app_url }}"
+          if [ -z "$APP_URL" ]; then
+            APP_URL="${{ vars.LIVE_APP_URL }}"
+          fi
+          if [ -z "$APP_URL" ]; then
+            APP_URL="https://ais-pre-gjmhee2oenecbqmoh45r3h-252091851421.asia-southeast1.run.app"
+          fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${CLEAN_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VERSION_CODE}" >> "$GITHUB_OUTPUT"
+          echo "app_url=${APP_URL}" >> "$GITHUB_OUTPUT"
+
+  web-and-ios:
+    name: Build Web Bundle & iOS Profile
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
       - name: Install dependencies
         run: npm install
@@ -62,23 +87,222 @@ jobs:
       - name: Build application assets
         run: npm run build
 
-      - name: Package release archives and checksums
+      - name: Package web bundle and iOS profile
         env:
-          RELEASE_VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          LIVE_APP_URL: ${{ needs.prepare.outputs.app_url }}
         run: node scripts/package-release.mjs
+
+      - name: Upload Web & iOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-and-ios
+          path: |
+            dist-release/convertx-*.tar.gz
+            dist-release/convertx-*.zip
+            dist-release/convertx-*.mobileconfig
+
+  windows-app:
+    name: Build Windows Desktop App (.exe)
+    needs: prepare
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Prepare Windows app icon, version & live URL
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          LIVE_APP_URL: ${{ needs.prepare.outputs.app_url }}
+        run: |
+          mkdir -p apps/desktop/build
+          cp public/pwa-512x512.png apps/desktop/build/icon.png
+          node -e "
+            const fs = require('fs');
+            const pkgPath = 'apps/desktop/package.json';
+            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+            pkg.version = process.env.RELEASE_VERSION;
+            fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
+            const cfgPath = 'apps/desktop/app-config.json';
+            const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+            cfg.appUrl = process.env.LIVE_APP_URL;
+            fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n');
+          "
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop
+        run: npm install
+
+      - name: Build Windows Setup & Portable .exe
+        working-directory: apps/desktop
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-app
+          path: apps/desktop/dist/*.exe
+
+  linux-app:
+    name: Build Linux Desktop App (.AppImage & .deb)
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Prepare Linux app icon, version & live URL
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          LIVE_APP_URL: ${{ needs.prepare.outputs.app_url }}
+        run: |
+          mkdir -p apps/desktop/build
+          cp public/pwa-512x512.png apps/desktop/build/icon.png
+          node -e "
+            const fs = require('fs');
+            const pkgPath = 'apps/desktop/package.json';
+            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+            pkg.version = process.env.RELEASE_VERSION;
+            fs.writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n');
+            const cfgPath = 'apps/desktop/app-config.json';
+            const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+            cfg.appUrl = process.env.LIVE_APP_URL;
+            fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2) + '\n');
+          "
+
+      - name: Install desktop dependencies
+        working-directory: apps/desktop
+        run: npm install
+
+      - name: Build Linux AppImage & deb
+        working-directory: apps/desktop
+        run: npx electron-builder --linux --x64 --publish never
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-app
+          path: |
+            apps/desktop/dist/*.AppImage
+            apps/desktop/dist/*.deb
+
+  android-app:
+    name: Build Android Mobile App (.apk)
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: Copy Android launcher icons
+        run: |
+          mkdir -p apps/android/app/src/main/res/mipmap-xxhdpi
+          mkdir -p apps/android/app/src/main/res/mipmap-xxxhdpi
+          cp public/pwa-192x192.png apps/android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+          cp public/pwa-512x512.png apps/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+
+      - name: Build installable Android APK
+        working-directory: apps/android
+        run: |
+          gradle assembleDebug \
+            -PappUrl="${{ needs.prepare.outputs.app_url }}" \
+            -PappVersion="${{ needs.prepare.outputs.version }}" \
+            -PappVersionCode="${{ needs.prepare.outputs.version_code }}"
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk "out/convertx-${{ needs.prepare.outputs.tag }}-android.apk"
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-app
+          path: apps/android/out/*.apk
+
+  publish-release:
+    name: Publish Multi-Platform GitHub Release
+    needs: [prepare, web-and-ios, windows-app, linux-app, android-app]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all built platform artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate unified manifest and SHA-256 checksums
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+          LIVE_APP_URL: ${{ needs.prepare.outputs.app_url }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const crypto = require('crypto');
+            const dir = 'release-assets';
+            const files = fs.readdirSync(dir).filter(f => fs.statSync(path.join(dir, f)).isFile()).sort();
+            const sha = f => crypto.createHash('sha256').update(fs.readFileSync(path.join(dir, f))).digest('hex');
+            const assets = files.map(name => ({
+              name,
+              sizeBytes: fs.statSync(path.join(dir, name)).size,
+              sha256: sha(name),
+            }));
+            const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+            const repo = 'https://github.com/' + process.env.GITHUB_REPOSITORY;
+            const manifest = {
+              name: 'ConvertX',
+              package: pkg.name,
+              version: process.env.RELEASE_VERSION,
+              tag: process.env.RELEASE_TAG,
+              channel: 'stable',
+              releaseDate: new Date().toISOString().slice(0, 10),
+              description: pkg.description,
+              liveUrl: process.env.LIVE_APP_URL,
+              license: 'AGPL-3.0',
+              runtime: 'Node.js 22 + Fastify',
+              platforms: ['Web', 'Windows', 'Android', 'iOS', 'Linux', 'Docker'],
+              repository: repo,
+              releasesUrl: repo + '/releases',
+              assets,
+            };
+            fs.writeFileSync(path.join(dir, 'release-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+            const sums = [...assets.map(a => a.sha256 + '  ' + a.name), sha('release-manifest.json') + '  release-manifest.json'];
+            fs.writeFileSync(path.join(dir, 'SHA256SUMS.txt'), sums.join('\n') + '\n');
+          "
+          ls -lh release-assets
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: "ConvertX ${{ steps.version.outputs.tag }} — Web, Desktop & Mobile"
+          tag_name: ${{ needs.prepare.outputs.tag }}
+          name: "ConvertX ${{ needs.prepare.outputs.tag }} — Web, Windows, Android, iOS & Linux"
           body_path: RELEASE_NOTES.md
           draft: false
           prerelease: ${{ inputs.prerelease || false }}
           generate_release_notes: true
           make_latest: "true"
-          files: |
-            dist-release/convertx-*.tar.gz
-            dist-release/convertx-*.zip
-            dist-release/release-manifest.json
-            dist-release/SHA256SUMS.txt
+          files: release-assets/*

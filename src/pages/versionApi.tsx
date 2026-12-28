@@ -7,7 +7,10 @@ const REPO_SLUG = "stalker-one/ConvertX-main";
 const REPO_URL = `https://github.com/${REPO_SLUG}`;
 const RELEASES_URL = `${REPO_URL}/releases`;
 const GITHUB_LATEST_API = `https://api.github.com/repos/${REPO_SLUG}/releases/latest`;
-const CURRENT_VERSION = (rawVersion || "1.0.0").replace(/^v/, "");
+const CURRENT_VERSION = (rawVersion || "1.1.0").replace(/^v/, "");
+const LIVE_APP_URL =
+  process.env.LIVE_APP_URL ||
+  "https://ais-pre-gjmhee2oenecbqmoh45r3h-252091851421.asia-southeast1.run.app";
 const RELEASE_DATE = "2026-12-28";
 const CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -43,11 +46,11 @@ interface GitHubReleaseResponse {
 }
 
 const HIGHLIGHTS = [
-  "1,800+ searchable conversion tools across 9 categories with Ready Now filter",
-  "Built-in pdf-lib engine for images, text, Markdown to PDF, and CSV ↔ JSON with zero API keys",
-  "Installable Desktop & Mobile PWA with offline support, app icons, and quick shortcuts",
-  "Light & dark theme support with unified App Info & Update Center modal",
-  "Automated Node.js 22 CI/CD, Docker publishing, and versioned GitHub Releases",
+  "Windows desktop installers (Setup & Portable .exe) and Linux AppImage / .deb packages",
+  "Installable Android APK with native file picker and download manager support",
+  "One-tap iOS Home Screen Web Clip profile (.mobileconfig) with embedded app icon",
+  "1,800+ searchable conversion tools across 9 categories with zero API keys required",
+  "Responsive desktop & mobile Update Center with live GitHub Release downloads",
 ];
 
 let cachedCheck: CachedReleaseCheck | null = null;
@@ -123,7 +126,7 @@ async function fetchLatestRelease(force: boolean): Promise<CachedReleaseCheck> {
       .filter((a): a is { name: string; size?: number; browser_download_url: string } =>
         Boolean(a.name && a.browser_download_url),
       )
-      .slice(0, 6)
+      .slice(0, 12)
       .map((a) => ({
         name: a.name,
         sizeBytes: typeof a.size === "number" ? a.size : 0,
@@ -176,6 +179,7 @@ export async function versionApiRoutes(fastify: FastifyInstance) {
       description,
       repository: REPO_URL,
       releasesUrl: RELEASES_URL,
+      liveUrl: LIVE_APP_URL,
       githubStatus: latest.githubStatus,
       updateAvailable,
       latestVersion: latest.latestVersion,
@@ -189,7 +193,7 @@ export async function versionApiRoutes(fastify: FastifyInstance) {
       appDetails: {
         toolsTotal: stats.total,
         toolsReady: stats.ready,
-        platforms: ["Web", "Desktop PWA", "Mobile PWA"],
+        platforms: ["Web", "Windows", "Android", "iOS", "Linux"],
         runtime: "Node.js 22 + Fastify",
         license: "AGPL-3.0",
       },

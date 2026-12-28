@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.0](https://github.com/stalker-one/ConvertX-main/releases/tag/v1.1.0) (2026-12-28)
+
+### Features
+
+- Added Windows desktop installers (`setup.exe` and `portable.exe`) built via Electron Builder
+- Added installable Android mobile APK (`convertx-v1.1.0-android.apk`) with file upload picker and DownloadManager support
+- Added iOS Home Screen Web Clip profile (`convertx-v1.1.0-ios.mobileconfig`) and Linux `.AppImage` / `.deb` packages
+- Connected multi-platform release builds to the live site URL and surfaced labeled platform downloads in the Update Modal
+
 ## [1.0.0](https://github.com/stalker-one/ConvertX-main/releases/tag/v1.0.0) (2026-12-28)
 
 ### Features

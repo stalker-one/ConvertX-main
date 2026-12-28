@@ -350,7 +350,7 @@ export const BaseHtml = ({
                 <div class="rounded-lg border border-line bg-subtle p-3">
                   <p class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">Platforms</p>
                   <p id="update-detail-platforms" class="mt-0.5 text-sm font-semibold text-ink">
-                    Web, Desktop &amp; Mobile
+                    Web, Windows, Android, iOS
                   </p>
                 </div>
                 <div class="rounded-lg border border-line bg-subtle p-3">

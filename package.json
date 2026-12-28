@@ -1,6 +1,6 @@
 {
   "name": "convertx",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Fast, private file converter web, desktop, and mobile PWA supporting images, video, audio, PDF, and documents.",
   "keywords": ["file-converter", "pwa", "ffmpeg", "imagemagick", "pdf", "video", "audio", "images"],
   "type": "module",

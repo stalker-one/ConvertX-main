@@ -1,48 +1,53 @@
-# ConvertX v1.0.0
+# ConvertX v1.1.0
 
-Fast, private file converter packaged for **Web, Desktop, and Mobile (PWA)** with zero external API keys required.
+Fast, private file converter packaged for **Web, Windows, Android, iOS, Linux, and Docker** with zero external API keys required.
+
+**Live Web App:** https://ais-pre-gjmhee2oenecbqmoh45r3h-252091851421.asia-southeast1.run.app
 
 ## Application Details
 
 - **Application:** ConvertX
-- **Version:** `1.0.0` (Stable)
+- **Version:** `1.1.0` (Stable)
 - **Release Date:** 2026-12-28
-- **Platforms:** Web Browser, Desktop App (Installable PWA), Mobile App (iOS & Android PWA), Docker (`linux/amd64`)
+- **Platforms:** Web Browser, Windows (`.exe` Setup & Portable), Android (`.apk`), iOS (`.mobileconfig`), Linux (`.AppImage` & `.deb`), Docker
 - **Runtime:** Node.js 22 + Fastify + TypeScript
-- **Conversion Catalog:** 1,800+ searchable conversion tools across 9 categories (Image, Video, Audio, PDF, Documents, Data, Vector, Ebook, 3D)
+- **Conversion Catalog:** 1,800+ searchable conversion tools across 9 categories
 - **License:** AGPL-3.0
 - **Repository:** https://github.com/stalker-one/ConvertX-main
 
-## Highlights in v1.0.0
+## Downloads (All Platforms)
 
-- **1,800+ Conversion Tools Catalog:** Instant multi-word search, category tabs, **Ready Now** local filter, and smooth paginated loading (`Load more tools`). Clicking any card pre-loads the workbench with the matching file filter and target format.
-- **Zero-API-Key Built-In Converter:** Pure JavaScript `pdf-lib` engine supports JPG/PNG/WebP/GIF/BMP/TIFF/TXT/MD to PDF, Markdown to HTML/TXT, TXT to HTML, HTML to TXT, and CSV ↔ JSON directly out of the box, alongside FFmpeg and ImageMagick.
-- **Desktop & Mobile App Packaging (PWA):** Full Web App Manifest, custom SVG & PNG app icons (including maskable & Apple touch icons), app shortcuts, offline fallback page, and native install prompts for desktop browsers, Android, and iOS Safari.
-- **App Info & Update Center:** Responsive update modal (bottom sheet on mobile, centered dialog on desktop) that shows version details, release highlights, platform info, service worker reload updates, and live checks against GitHub Releases.
-- **Modern Responsive UI & Dark Mode:** Clean single-workspace layout supporting light and dark themes with zero pop-up browser alerts or confirms.
-- **Node.js 22 & CI/CD Workflows:** Updated Dockerfile and GitHub Actions workflows for linting, building, Docker image publishing to `ghcr.io`, and automated versioned GitHub Releases with SHA-256 checksums.
+| Platform | Asset | Notes |
+| --- | --- | --- |
+| **Windows Installer** | `convertx-v1.1.0-windows-setup.exe` | Full Windows x64 installer with Desktop & Start Menu shortcuts |
+| **Windows Portable** | `convertx-v1.1.0-windows-portable.exe` | Run instantly without installing |
+| **Android Mobile** | `convertx-v1.1.0-android.apk` | Installable Android app with file picker & download manager support |
+| **iOS Mobile (iPhone/iPad)** | `convertx-v1.1.0-ios.mobileconfig` | Tap to install full-screen ConvertX Home Screen app icon |
+| **Linux Desktop** | `convertx-v1.1.0-linux-x86_64.AppImage` / `.deb` | Portable AppImage & Debian/Ubuntu package |
+| **Web / Self-Host Bundle** | `convertx-v1.1.0-web-desktop-mobile.zip` / `.tar.gz` | Complete runnable Node.js + PWA application bundle |
+| **Verification** | `release-manifest.json` & `SHA256SUMS.txt` | Full release metadata and SHA-256 checksums |
 
-## Release Assets
+## What's New in v1.1.0
 
-| Asset | Purpose |
-| --- | --- |
-| `convertx-v1.0.0-web-desktop-mobile.tar.gz` | Complete runnable application bundle (source + compiled client assets + manifest) |
-| `convertx-v1.0.0-web-desktop-mobile.zip` | Portable ZIP archive for Windows, macOS, and Linux |
-| `release-manifest.json` | Structured application metadata, version, platforms, and asset checksums |
-| `SHA256SUMS.txt` | SHA-256 integrity checksums for verifying downloaded archives |
+- **Native Windows & Linux Desktop Apps:** Electron-based desktop installers (`.exe` setup, `.exe` portable, `.AppImage`, `.deb`) wrapping the live ConvertX URL with native downloads, offline retry screen, and hardened sandboxed security.
+- **Native Android App (`.apk`):** Built-in WebView shell with multi-file upload picker, `DownloadManager` integration saving converted files straight to Downloads, offline fallback, and hardware back navigation.
+- **iOS Home Screen Profile (`.mobileconfig`):** One-tap installable Apple Web Clip profile with embedded high-res app icon launching ConvertX full screen.
+- **Smart Release Downloads in Update Modal:** The desktop and mobile **App Info & Update Modal** now displays labeled platform downloads (Windows, Android, iOS, Linux) directly fetched from GitHub Releases.
+
+## Previous Highlights (v1.0.0)
+
+- **1,800+ Conversion Tools Catalog** with instant search, category tabs, **Ready Now** filter, and pagination.
+- **Zero-API-Key Built-In Converter** (`pdf-lib`) for images/text/Markdown to PDF and CSV ↔ JSON, alongside FFmpeg and ImageMagick.
+- **Installable PWA & Dark Mode** with responsive UI and live service worker updates.
 
 ## Quick Start
+
+### Open Live App
+Visit https://ais-pre-gjmhee2oenecbqmoh45r3h-252091851421.asia-southeast1.run.app in any browser, or install one of the platform downloads above.
 
 ### Run Locally (Node.js 22+)
 ```bash
 npm install
 npm run build
 npm start
-```
-Then open `http://localhost:3000`. Use **Install App** in the header/footer (or **Share → Add to Home Screen** on iOS Safari) to install on desktop or mobile.
-
-### Run with Docker
-```bash
-docker pull ghcr.io/stalker-one/convertx-main:latest
-docker run -p 3000:3000 ghcr.io/stalker-one/convertx-main:latest
 ```

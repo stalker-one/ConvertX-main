@@ -1,0 +1,39 @@
+plugins {
+    id("com.android.application")
+}
+
+def liveAppUrl = project.findProperty("appUrl") ?: "https://ais-pre-gjmhee2oenecbqmoh45r3h-252091851421.asia-southeast1.run.app"
+def releaseVersionName = (project.findProperty("appVersion") ?: "1.1.0").toString().replaceFirst(/^v/, "")
+def releaseVersionCode = (project.findProperty("appVersionCode") ?: "110").toString().toInteger()
+
+android {
+    namespace "app.convertx.converter"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "app.convertx.converter"
+        minSdk 24
+        targetSdk 34
+        versionCode releaseVersionCode
+        versionName releaseVersionName
+        buildConfigField "String", "APP_URL", "\"${liveAppUrl}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    buildTypes {
+        debug {
+            debuggable false
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
