@@ -47,6 +47,7 @@ package-lock.json
 /db
 /data
 /dist
+/dist-release
 /Bruno
 /tsconfig.tsbuildinfo
 /public/generated.css

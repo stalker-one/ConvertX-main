@@ -12,7 +12,8 @@
     "build:client": "node scripts/build-client.mjs",
     "build:js": "tsc --noEmit",
     "build": "npm run build:css && npm run build:client && npm run build:js",
-    "lint": "tsc --noEmit -p tsconfig.json"
+    "lint": "tsc --noEmit -p tsconfig.json",
+    "release:package": "node scripts/package-release.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.6",

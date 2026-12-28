@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0](https://github.com/stalker-one/ConvertX-main/releases/tag/v1.0.0) (2026-12-28)
+
+### Features
+
+- Migrated runtime to Node.js 22 + Fastify with zero external API keys required
+- Expanded homepage catalog to 1,800+ searchable conversion tools across 9 categories with Ready Now filter and pagination
+- Added pure JavaScript `pdf-lib` built-in converter for images/text/Markdown to PDF and CSV ↔ JSON
+- Added full Web, Desktop, and Mobile PWA packaging (manifest, icons, shortcuts, offline page, install prompts)
+- Added responsive App Info & Update Modal with live GitHub Release version checks and service worker updates
+- Redesigned UI with clean light and dark themes and added automated GitHub Release packaging workflow
+
 ## [0.15.0](https://github.com/C4illin/ConvertX/compare/v0.14.1...v0.15.0) (2025-10-07)
 
 ### Features

@@ -1,4 +1,4 @@
-const CACHE_NAME = "convertx-v2";
+const CACHE_NAME = "convertx-v3";
 const PRECACHE_URLS = [
   "/generated.css",
   "/pwa.js",
@@ -13,8 +13,22 @@ const PRECACHE_URLS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)).then(() => self.skipWaiting()),
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(PRECACHE_URLS))
+      .then(() => {
+        // Activate immediately only on very first install; subsequent updates wait for user reload prompt.
+        if (!self.registration.active) {
+          return self.skipWaiting();
+        }
+      }),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {
@@ -50,8 +64,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Bypass dynamic server endpoints
+  // Bypass dynamic server & API endpoints
   if (
+    url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/download/") ||
     url.pathname.startsWith("/archive/") ||
     url.pathname.startsWith("/healthcheck")

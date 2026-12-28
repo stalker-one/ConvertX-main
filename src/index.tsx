@@ -28,6 +28,7 @@ import { rootRoutes } from "./pages/root";
 import { toolsApiRoutes } from "./pages/toolsApi";
 import { uploadRoutes } from "./pages/upload";
 import { userRoutes } from "./pages/user";
+import { versionApiRoutes } from "./pages/versionApi";
 
 const app = Fastify({
   logger: false,
@@ -83,6 +84,7 @@ const registerRoutes = async (instance: FastifyInstance) => {
   await instance.register(listConvertersRoutes);
   await instance.register(chooseConverterRoutes);
   await instance.register(toolsApiRoutes);
+  await instance.register(versionApiRoutes);
   await instance.register(healthcheckRoutes);
 };
 

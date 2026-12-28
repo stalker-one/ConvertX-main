@@ -52,7 +52,19 @@ export const BaseHtml = ({
           <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 sm:justify-start">
             <span class="font-display font-bold text-ink">ConvertX</span>
             <span aria-hidden="true">·</span>
-            <span safe>v{version || "1.0.0"}</span>
+            <button
+              type="button"
+              data-open-update-modal="true"
+              class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-ink-secondary transition-colors hover:text-ink"
+              aria-label="Open application details and check for updates"
+            >
+              <span safe>v{version || "1.0.0"}</span>
+              <span
+                data-update-dot="true"
+                class="hidden h-2 w-2 rounded-full bg-brand"
+                aria-hidden="true"
+              ></span>
+            </button>
             <span aria-hidden="true">·</span>
             <span>Web, Desktop &amp; Mobile</span>
           </div>
@@ -62,6 +74,26 @@ export const BaseHtml = ({
             </a>
             <a href={`${webroot}/history`} class="hover:text-ink transition-colors whitespace-nowrap">
               History
+            </a>
+            <button
+              type="button"
+              data-open-update-modal="true"
+              class="inline-flex cursor-pointer items-center gap-1.5 hover:text-ink transition-colors whitespace-nowrap"
+            >
+              <span>Updates</span>
+              <span
+                data-update-dot="true"
+                class="hidden h-2 w-2 rounded-full bg-brand"
+                aria-hidden="true"
+              ></span>
+            </button>
+            <a
+              href="https://github.com/stalker-one/ConvertX-main/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="hover:text-ink transition-colors whitespace-nowrap"
+            >
+              Releases
             </a>
             <a
               href="https://github.com/stalker-one/ConvertX-main"
@@ -164,6 +196,206 @@ export const BaseHtml = ({
             >
               Delete
             </button>
+          </div>
+        </div>
+      </div>
+
+      {/* App Info & Update Modal (bottom sheet on mobile, centered dialog on desktop) */}
+      <div
+        id="app-update-modal"
+        class="fixed inset-0 z-50 hidden items-end justify-center bg-slate-900/50 p-0 backdrop-blur-xs sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="app-update-title"
+      >
+        <div class="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl border border-line bg-canvas shadow-xl sm:rounded-2xl">
+          {/* Mobile sheet drag handle */}
+          <div class="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+            <span class="h-1 w-10 rounded-full bg-line"></span>
+          </div>
+
+          {/* Modal Header */}
+          <div class="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
+            <div class="flex items-center gap-3">
+              <svg
+                class="h-10 w-10 shrink-0"
+                viewBox="0 0 512 512"
+                fill="none"
+                aria-hidden="true"
+              >
+                <rect width="512" height="512" rx="112" fill="#2563EB" />
+                <path
+                  d="M160 200H332M332 200L278 146M332 200L278 254"
+                  stroke="#FFFFFF"
+                  stroke-width="44"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M352 312H180M180 312L234 258M180 312L234 366"
+                  stroke="#FFFFFF"
+                  stroke-width="44"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 id="app-update-title" class="font-display text-lg font-bold text-ink">
+                    ConvertX
+                  </h2>
+                  <span
+                    id="update-current-version"
+                    class="rounded-md bg-muted px-2 py-0.5 font-mono text-xs font-medium text-ink-secondary"
+                    safe
+                  >
+                    v{version || "1.0.0"}
+                  </span>
+                </div>
+                <p id="update-status-text" class="mt-0.5 text-xs font-medium text-ink-muted">
+                  Ready to check for updates
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              id="app-update-close"
+              class="cursor-pointer rounded-md p-1.5 text-ink-muted transition-colors hover:bg-muted hover:text-ink"
+              aria-label="Close update modal"
+            >
+              <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+
+          {/* Scrollable Body */}
+          <div class="space-y-5 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5">
+            {/* Live Service Worker Update Banner */}
+            <div
+              id="update-sw-banner"
+              class="hidden flex-col gap-3 rounded-xl border border-brand/30 bg-brand-soft p-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div class="space-y-0.5">
+                <p class="text-sm font-semibold text-ink">New app version ready</p>
+                <p class="text-xs text-ink-secondary">
+                  Reload to finish applying the latest desktop &amp; mobile update.
+                </p>
+              </div>
+              <button
+                type="button"
+                id="update-sw-reload"
+                class="btn-primary shrink-0 px-4 py-2 text-xs"
+              >
+                Reload &amp; Update
+              </button>
+            </div>
+
+            {/* Release Status Summary */}
+            <div class="rounded-xl border border-line bg-subtle p-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                    Latest Release
+                  </p>
+                  <p id="update-latest-version" class="mt-0.5 font-display text-base font-bold text-ink" safe>
+                    v{version || "1.0.0"} (Stable)
+                  </p>
+                </div>
+                <span
+                  id="update-status-badge"
+                  class="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                >
+                  Up to date
+                </span>
+              </div>
+              <p id="update-release-meta" class="mt-2 text-xs text-ink-muted">
+                Channel: Stable · GitHub Releases synced
+              </p>
+              <div id="update-assets-list" class="mt-3 hidden flex-wrap gap-2"></div>
+            </div>
+
+            {/* What's New / Highlights */}
+            <div class="space-y-2.5">
+              <h3 id="update-notes-heading" class="text-sm font-semibold text-ink">
+                What&apos;s in v{version || "1.0.0"}
+              </h3>
+              <ul id="update-highlights-list" class="space-y-1.5 text-sm text-ink-secondary">
+                <li class="flex items-start gap-2">
+                  <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>
+                  <span>1,800+ searchable conversion tools across 9 categories</span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>
+                  <span>Zero-API-key built-in PDF, document, and data converter</span>
+                </li>
+                <li class="flex items-start gap-2">
+                  <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>
+                  <span>Installable Desktop &amp; Mobile PWA with offline support</span>
+                </li>
+              </ul>
+              <p id="update-release-notes" class="hidden whitespace-pre-line text-xs leading-relaxed text-ink-secondary"></p>
+            </div>
+
+            {/* Application Details Grid */}
+            <div class="space-y-2.5">
+              <h3 class="text-sm font-semibold text-ink">Application Details</h3>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div class="rounded-lg border border-line bg-subtle p-3">
+                  <p class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">Tools</p>
+                  <p id="update-detail-tools" class="mt-0.5 text-sm font-semibold text-ink">
+                    1,800+ tools
+                  </p>
+                </div>
+                <div class="rounded-lg border border-line bg-subtle p-3">
+                  <p class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">Platforms</p>
+                  <p id="update-detail-platforms" class="mt-0.5 text-sm font-semibold text-ink">
+                    Web, Desktop &amp; Mobile
+                  </p>
+                </div>
+                <div class="rounded-lg border border-line bg-subtle p-3">
+                  <p class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">Runtime</p>
+                  <p id="update-detail-runtime" class="mt-0.5 text-sm font-semibold text-ink">
+                    Node.js 22 + Fastify
+                  </p>
+                </div>
+                <div class="rounded-lg border border-line bg-subtle p-3">
+                  <p class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">License</p>
+                  <p id="update-detail-license" class="mt-0.5 text-sm font-semibold text-ink">
+                    AGPL-3.0
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Modal Footer Actions */}
+          <div class="flex flex-col gap-2 border-t border-line bg-subtle px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+            <button
+              type="button"
+              id="update-check-btn"
+              class="btn-secondary w-full justify-center py-2 text-xs sm:w-auto sm:text-sm"
+            >
+              Check for Updates
+            </button>
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                data-pwa-install="true"
+                class="hidden btn-secondary flex-1 justify-center py-2 text-xs sm:flex-initial sm:text-sm"
+              >
+                Install App
+              </button>
+              <a
+                id="update-releases-link"
+                href="https://github.com/stalker-one/ConvertX-main/releases"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn-primary flex-1 justify-center py-2 text-xs sm:flex-initial sm:text-sm"
+              >
+                GitHub Releases
+              </a>
+            </div>
           </div>
         </div>
       </div>

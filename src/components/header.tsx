@@ -124,7 +124,7 @@ export const Header = ({
           <button
             type="button"
             id="mobile-menu-toggle"
-            class="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-line text-ink hover:bg-muted md:hidden"
+            class="relative inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border border-line text-ink hover:bg-muted md:hidden"
             aria-label="Open navigation menu"
             aria-expanded="false"
             aria-controls="mobile-menu"
@@ -132,6 +132,11 @@ export const Header = ({
             <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16" />
             </svg>
+            <span
+              data-update-dot="true"
+              class="absolute right-2 top-2 hidden h-2 w-2 rounded-full bg-brand"
+              aria-hidden="true"
+            ></span>
           </button>
         </div>
       </div>
@@ -171,6 +176,18 @@ export const Header = ({
               Login
             </a>
           )}
+          <button
+            type="button"
+            data-open-update-modal="true"
+            class="flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2.5 text-left hover:bg-muted hover:text-ink"
+          >
+            <span>App Info &amp; Updates</span>
+            <span
+              data-update-dot="true"
+              class="hidden h-2 w-2 rounded-full bg-brand"
+              aria-hidden="true"
+            ></span>
+          </button>
           <div class="mt-2 border-t border-line pt-2 flex items-center justify-between gap-2">
             <button
               type="button"

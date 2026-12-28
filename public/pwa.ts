@@ -3,16 +3,108 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
+interface ReleaseAssetInfo {
+  name: string;
+  sizeBytes: number;
+  downloadUrl: string;
+}
+
+interface VersionPayload {
+  name: string;
+  version: string;
+  tag: string;
+  channel: string;
+  releaseDate: string;
+  description: string;
+  repository: string;
+  releasesUrl: string;
+  githubStatus: "ok" | "no_releases" | "unavailable";
+  updateAvailable: boolean;
+  latestVersion: string;
+  latestTag: string;
+  latestReleaseName: string;
+  latestReleaseUrl: string;
+  latestPublishedAt: string | null;
+  latestNotes: string;
+  assets: ReleaseAssetInfo[];
+  checkedAt: string;
+  appDetails: {
+    toolsTotal: number;
+    toolsReady: number;
+    platforms: string[];
+    runtime: string;
+    license: string;
+  };
+  highlights: string[];
+}
+
 const webroot = document.querySelector<HTMLMetaElement>("meta[name='webroot']")?.content ?? "";
 
-// ── Service Worker registration ────────────────────────────────────────────────
+// ── State shared between Service Worker & Update Modal ─────────────────────────
+let waitingWorker: ServiceWorker | null = null;
+let swRegistration: ServiceWorkerRegistration | null = null;
+let remoteUpdateAvailable = false;
+let hasLoadedVersion = false;
+let isCheckingUpdate = false;
+let isReloadingForUpdate = false;
+
+const updateDots = Array.from(document.querySelectorAll<HTMLElement>("[data-update-dot]"));
+const swBanner = document.getElementById("update-sw-banner");
+const swReloadBtn = document.getElementById("update-sw-reload") as HTMLButtonElement | null;
+
+const syncUpdateIndicators = () => {
+  const showDot = Boolean(waitingWorker) || remoteUpdateAvailable;
+  for (const dot of updateDots) {
+    dot.classList.toggle("hidden", !showDot);
+  }
+  if (swBanner) {
+    swBanner.classList.toggle("hidden", !waitingWorker);
+    swBanner.classList.toggle("flex", Boolean(waitingWorker));
+  }
+};
+
+const handleWaitingWorker = (worker: ServiceWorker) => {
+  waitingWorker = worker;
+  syncUpdateIndicators();
+};
+
+// ── Service Worker registration & live update detection ────────────────────────
 if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (isReloadingForUpdate) {
+      window.location.reload();
+    }
+  });
+
   window.addEventListener("load", () => {
     navigator.serviceWorker
       .register(`${webroot}/sw.js`, { scope: `${webroot}/` })
+      .then((reg) => {
+        swRegistration = reg;
+        if (reg.waiting && navigator.serviceWorker.controller) {
+          handleWaitingWorker(reg.waiting);
+        }
+        reg.addEventListener("updatefound", () => {
+          const installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener("statechange", () => {
+            if (installing.state === "installed" && navigator.serviceWorker.controller) {
+              handleWaitingWorker(installing);
+            }
+          });
+        });
+      })
       .catch((err) => console.warn("Service worker registration skipped:", err));
   });
 }
+
+swReloadBtn?.addEventListener("click", () => {
+  if (!waitingWorker) return;
+  isReloadingForUpdate = true;
+  swReloadBtn.disabled = true;
+  swReloadBtn.textContent = "Updating...";
+  waitingWorker.postMessage({ type: "SKIP_WAITING" });
+});
 
 // ── Theme toggle ───────────────────────────────────────────────────────────────
 for (const toggle of Array.from(document.querySelectorAll<HTMLElement>("[data-theme-toggle]"))) {
@@ -34,6 +126,12 @@ for (const toggle of Array.from(document.querySelectorAll<HTMLElement>("[data-th
 const mobileToggle = document.getElementById("mobile-menu-toggle");
 const mobileMenu = document.getElementById("mobile-menu");
 
+const closeMobileMenu = () => {
+  if (!mobileMenu || !mobileToggle) return;
+  mobileMenu.classList.add("hidden");
+  mobileToggle.setAttribute("aria-expanded", "false");
+};
+
 if (mobileToggle && mobileMenu) {
   mobileToggle.addEventListener("click", () => {
     const isOpen = !mobileMenu.classList.toggle("hidden");
@@ -41,10 +139,7 @@ if (mobileToggle && mobileMenu) {
   });
 
   for (const link of Array.from(mobileMenu.querySelectorAll("a"))) {
-    link.addEventListener("click", () => {
-      mobileMenu.classList.add("hidden");
-      mobileToggle.setAttribute("aria-expanded", "false");
-    });
+    link.addEventListener("click", closeMobileMenu);
   }
 }
 
@@ -150,4 +245,286 @@ for (const btn of installButtons) {
       openIOSModal();
     }
   });
+}
+
+// ── App Info & Update Modal (Desktop & Mobile) ─────────────────────────────────
+const updateModal = document.getElementById("app-update-modal");
+const updateCloseBtn = document.getElementById("app-update-close");
+const updateCheckBtn = document.getElementById("update-check-btn") as HTMLButtonElement | null;
+const updateStatusText = document.getElementById("update-status-text");
+const updateStatusBadge = document.getElementById("update-status-badge");
+const updateCurrentVersion = document.getElementById("update-current-version");
+const updateLatestVersion = document.getElementById("update-latest-version");
+const updateReleaseMeta = document.getElementById("update-release-meta");
+const updateAssetsList = document.getElementById("update-assets-list");
+const updateNotesHeading = document.getElementById("update-notes-heading");
+const updateHighlightsList = document.getElementById("update-highlights-list");
+const updateReleaseNotes = document.getElementById("update-release-notes");
+const updateDetailTools = document.getElementById("update-detail-tools");
+const updateDetailPlatforms = document.getElementById("update-detail-platforms");
+const updateDetailRuntime = document.getElementById("update-detail-runtime");
+const updateDetailLicense = document.getElementById("update-detail-license");
+const updateReleasesLink = document.getElementById("update-releases-link") as HTMLAnchorElement | null;
+
+const formatBytes = (bytes: number): string => {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const formatDate = (iso: string | null): string => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+};
+
+const isSafeHttpsUrl = (url: string): boolean => {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const applyBadgeState = (state: "checking" | "uptodate" | "available" | "offline") => {
+  if (!updateStatusBadge) return;
+  updateStatusBadge.className = "rounded-md border px-2.5 py-1 text-xs font-semibold";
+  if (state === "available") {
+    updateStatusBadge.classList.add(
+      "border-blue-200",
+      "bg-blue-50",
+      "text-blue-700",
+      "dark:border-blue-800",
+      "dark:bg-blue-950/70",
+      "dark:text-blue-300",
+    );
+    updateStatusBadge.textContent = "Update available";
+    return;
+  }
+  if (state === "checking") {
+    updateStatusBadge.classList.add(
+      "border-line",
+      "bg-muted",
+      "text-ink-secondary",
+    );
+    updateStatusBadge.textContent = "Checking...";
+    return;
+  }
+  if (state === "offline") {
+    updateStatusBadge.classList.add(
+      "border-amber-200",
+      "bg-amber-50",
+      "text-amber-800",
+      "dark:border-amber-800",
+      "dark:bg-amber-950/60",
+      "dark:text-amber-200",
+    );
+    updateStatusBadge.textContent = "Local info";
+    return;
+  }
+  updateStatusBadge.classList.add(
+    "border-emerald-200",
+    "bg-emerald-50",
+    "text-emerald-700",
+    "dark:border-emerald-800",
+    "dark:bg-emerald-950/60",
+    "dark:text-emerald-300",
+  );
+  updateStatusBadge.textContent = "Up to date";
+};
+
+const renderVersionData = (data: VersionPayload) => {
+  remoteUpdateAvailable = Boolean(data.updateAvailable);
+  hasLoadedVersion = true;
+  syncUpdateIndicators();
+
+  if (updateCurrentVersion) updateCurrentVersion.textContent = data.tag;
+  if (updateDetailTools) {
+    updateDetailTools.textContent = `${data.appDetails.toolsTotal.toLocaleString()}+ (${data.appDetails.toolsReady.toLocaleString()} ready)`;
+  }
+  if (updateDetailPlatforms) {
+    updateDetailPlatforms.textContent = data.appDetails.platforms.join(", ");
+  }
+  if (updateDetailRuntime) updateDetailRuntime.textContent = data.appDetails.runtime;
+  if (updateDetailLicense) updateDetailLicense.textContent = data.appDetails.license;
+
+  if (updateReleasesLink && isSafeHttpsUrl(data.latestReleaseUrl || data.releasesUrl)) {
+    updateReleasesLink.href = data.updateAvailable ? data.latestReleaseUrl : data.releasesUrl;
+    updateReleasesLink.textContent = data.updateAvailable ? `Get ${data.latestTag}` : "GitHub Releases";
+  }
+
+  if (updateLatestVersion) {
+    const channelLabel = data.channel.charAt(0).toUpperCase() + data.channel.slice(1);
+    updateLatestVersion.textContent = `${data.latestTag} (${channelLabel})`;
+  }
+
+  const publishedDate = formatDate(data.latestPublishedAt || data.releaseDate);
+  const checkedTime = new Date(data.checkedAt).toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+  if (data.updateAvailable) {
+    applyBadgeState("available");
+    if (updateStatusText) updateStatusText.textContent = `New release ${data.latestTag} available`;
+    if (updateReleaseMeta) {
+      updateReleaseMeta.textContent = `Released ${publishedDate} · Checked at ${checkedTime}`;
+    }
+  } else if (data.githubStatus === "unavailable") {
+    applyBadgeState("offline");
+    if (updateStatusText) updateStatusText.textContent = "Running locally — offline or GitHub unreachable";
+    if (updateReleaseMeta) {
+      updateReleaseMeta.textContent = `Build date: ${formatDate(data.releaseDate)} · Last check ${checkedTime}`;
+    }
+  } else if (data.githubStatus === "no_releases") {
+    applyBadgeState("uptodate");
+    if (updateStatusText) updateStatusText.textContent = `You're on ${data.tag} (release workflow ready)`;
+    if (updateReleaseMeta) {
+      updateReleaseMeta.textContent = `No published GitHub tag newer than ${data.tag} · Checked at ${checkedTime}`;
+    }
+  } else {
+    applyBadgeState("uptodate");
+    if (updateStatusText) updateStatusText.textContent = `ConvertX ${data.tag} is up to date`;
+    if (updateReleaseMeta) {
+      updateReleaseMeta.textContent = `Released ${publishedDate} · Checked at ${checkedTime}`;
+    }
+  }
+
+  // Render release highlights or fetched release notes
+  if (data.updateAvailable && data.latestNotes && updateReleaseNotes && updateHighlightsList && updateNotesHeading) {
+    updateNotesHeading.textContent = `What's new in ${data.latestTag}`;
+    updateHighlightsList.classList.add("hidden");
+    updateReleaseNotes.textContent = data.latestNotes;
+    updateReleaseNotes.classList.remove("hidden");
+  } else if (updateHighlightsList && updateReleaseNotes && updateNotesHeading) {
+    updateNotesHeading.textContent = `What's in ${data.tag}`;
+    updateReleaseNotes.classList.add("hidden");
+    updateHighlightsList.classList.remove("hidden");
+    updateHighlightsList.replaceChildren();
+    for (const item of data.highlights) {
+      const li = document.createElement("li");
+      li.className = "flex items-start gap-2";
+      const bullet = document.createElement("span");
+      bullet.className = "mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand";
+      bullet.setAttribute("aria-hidden", "true");
+      const text = document.createElement("span");
+      text.textContent = item;
+      li.append(bullet, text);
+      updateHighlightsList.appendChild(li);
+    }
+  }
+
+  // Render downloadable GitHub Release assets if published
+  if (updateAssetsList) {
+    updateAssetsList.replaceChildren();
+    const validAssets = (data.assets ?? []).filter((a) => isSafeHttpsUrl(a.downloadUrl));
+    if (validAssets.length > 0) {
+      updateAssetsList.classList.remove("hidden");
+      updateAssetsList.classList.add("flex");
+      for (const asset of validAssets.slice(0, 4)) {
+        const link = document.createElement("a");
+        link.href = asset.downloadUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.className =
+          "inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-brand hover:text-brand";
+        const sizeLabel = formatBytes(asset.sizeBytes);
+        link.textContent = sizeLabel ? `${asset.name} (${sizeLabel})` : asset.name;
+        updateAssetsList.appendChild(link);
+      }
+    } else {
+      updateAssetsList.classList.add("hidden");
+      updateAssetsList.classList.remove("flex");
+    }
+  }
+};
+
+const checkForUpdates = async (force = false) => {
+  if (isCheckingUpdate) return;
+  isCheckingUpdate = true;
+  if (force) {
+    applyBadgeState("checking");
+    if (updateStatusText) updateStatusText.textContent = "Checking GitHub Releases & app cache...";
+  }
+  if (updateCheckBtn) {
+    updateCheckBtn.disabled = true;
+    updateCheckBtn.textContent = "Checking...";
+  }
+
+  try {
+    if (swRegistration) {
+      swRegistration.update().catch(() => {});
+    }
+    const res = await fetch(`${webroot}/api/version${force ? "?force=1" : ""}`, {
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error("Version API unavailable");
+    const data = (await res.json()) as VersionPayload;
+    renderVersionData(data);
+  } catch {
+    applyBadgeState("offline");
+    if (updateStatusText) {
+      updateStatusText.textContent = "Unable to check updates right now";
+    }
+  } finally {
+    isCheckingUpdate = false;
+    if (updateCheckBtn) {
+      updateCheckBtn.disabled = false;
+      updateCheckBtn.textContent = "Check for Updates";
+    }
+  }
+};
+
+const openUpdateModal = () => {
+  if (!updateModal) return;
+  closeMobileMenu();
+  updateModal.classList.remove("hidden");
+  updateModal.classList.add("flex");
+  document.body.classList.add("overflow-hidden");
+  syncUpdateIndicators();
+  if (!hasLoadedVersion) {
+    void checkForUpdates(false);
+  }
+};
+
+const closeUpdateModal = () => {
+  if (!updateModal) return;
+  updateModal.classList.add("hidden");
+  updateModal.classList.remove("flex");
+  document.body.classList.remove("overflow-hidden");
+};
+
+for (const trigger of Array.from(document.querySelectorAll<HTMLElement>("[data-open-update-modal]"))) {
+  trigger.addEventListener("click", openUpdateModal);
+}
+
+updateCloseBtn?.addEventListener("click", closeUpdateModal);
+updateCheckBtn?.addEventListener("click", () => {
+  void checkForUpdates(true);
+});
+updateModal?.addEventListener("click", (e) => {
+  if (e.target === updateModal) closeUpdateModal();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (updateModal && !updateModal.classList.contains("hidden")) {
+      closeUpdateModal();
+    } else if (iosModal && !iosModal.classList.contains("hidden")) {
+      closeIOSModal();
+    }
+  }
+});
+
+// Quiet background check on page load so desktop/mobile indicator dot lights up if a release is waiting.
+if (navigator.onLine) {
+  window.setTimeout(() => {
+    void fetch(`${webroot}/api/version`, { cache: "no-store" })
+      .then((res) => (res.ok ? (res.json() as Promise<VersionPayload>) : null))
+      .then((data) => {
+        if (data) renderVersionData(data);
+      })
+      .catch(() => {});
+  }, 1500);
 }
