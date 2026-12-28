@@ -25,6 +25,7 @@ import { historyRoutes } from "./pages/history";
 import { listConvertersRoutes } from "./pages/listConverters";
 import { resultsRoutes } from "./pages/results";
 import { rootRoutes } from "./pages/root";
+import { statsRoutes } from "./pages/stats";
 import { toolsApiRoutes } from "./pages/toolsApi";
 import { uploadRoutes } from "./pages/upload";
 import { userRoutes } from "./pages/user";
@@ -84,6 +85,7 @@ const registerRoutes = async (instance: FastifyInstance) => {
   await instance.register(deleteFileRoutes);
   await instance.register(listConvertersRoutes);
   await instance.register(chooseConverterRoutes);
+  await instance.register(statsRoutes);
   await instance.register(toolsApiRoutes);
   await instance.register(versionApiRoutes);
   await instance.register(healthcheckRoutes);

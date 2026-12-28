@@ -71,6 +71,12 @@ export const Header = ({
           >
             Converters
           </a>
+          <a
+            href={`${webroot}/stats`}
+            class="shrink-0 whitespace-nowrap transition-colors hover:text-ink"
+          >
+            Stats
+          </a>
           {loggedIn && !hideHistory && (
             <a
               href={`${webroot}/history`}
@@ -155,6 +161,9 @@ export const Header = ({
           </a>
           <a href={`${webroot}/converters`} class="rounded-lg px-3 py-2.5 hover:bg-muted hover:text-ink">
             All Converters
+          </a>
+          <a href={`${webroot}/stats`} class="rounded-lg px-3 py-2.5 hover:bg-muted hover:text-ink">
+            Stats
           </a>
           {loggedIn && !hideHistory && (
             <a href={`${webroot}/history`} class="rounded-lg px-3 py-2.5 hover:bg-muted hover:text-ink">

@@ -10,4 +10,19 @@ await build({
   outdir: "public",
 });
 
+await build({
+  entryPoints: ["src/client/stats.tsx"],
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  target: ["es2020"],
+  jsx: "automatic",
+  jsxImportSource: "react",
+  minify: true,
+  define: {
+    "process.env.NODE_ENV": '"production"',
+  },
+  outfile: "public/stats.js",
+});
+
 console.log("Client scripts built.");

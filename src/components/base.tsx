@@ -75,6 +75,9 @@ export const BaseHtml = ({
             <a href={`${webroot}/history`} class="hover:text-ink transition-colors whitespace-nowrap">
               History
             </a>
+            <a href={`${webroot}/stats`} class="hover:text-ink transition-colors whitespace-nowrap">
+              Stats
+            </a>
             <button
               type="button"
               data-open-update-modal="true"

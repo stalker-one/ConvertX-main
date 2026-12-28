@@ -2,8 +2,12 @@
   "name": "convertx-desktop",
   "version": "1.1.0",
   "description": "ConvertX desktop application for Windows and Linux.",
+  "homepage": "https://github.com/stalker-one/ConvertX-main",
   "main": "main.js",
-  "author": "ConvertX",
+  "author": {
+    "name": "ConvertX",
+    "email": "stalkermianone10@gmail.com"
+  },
   "license": "AGPL-3.0",
   "scripts": {
     "start": "electron .",
@@ -65,8 +69,16 @@
         }
       ],
       "icon": "build/icon.png",
+      "executableName": "convertx",
+      "maintainer": "ConvertX <stalkermianone10@gmail.com>",
+      "synopsis": "ConvertX File Converter",
+      "description": "Fast, private file converter desktop application supporting images, video, audio, PDF, and documents.",
       "category": "Utility",
       "artifactName": "convertx-v${version}-linux-x86_64.${ext}"
+    },
+    "deb": {
+      "packageCategory": "utils",
+      "priority": "optional"
     }
   }
 }

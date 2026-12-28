@@ -111,6 +111,9 @@ function executeQuery(sql: string, rawArgs: unknown[]) {
       .sort((a, b) => b.id - a.id)
       .map((j) => ({ id: j.id }));
   }
+  if (/^SELECT \* FROM jobs$/i.test(normalized)) {
+    return jobs.map((j) => ({ ...j }));
+  }
   if (/^SELECT \* FROM jobs WHERE user_id = \?$/i.test(normalized)) {
     const userId = Number(args[0]);
     return jobs.filter((j) => j.user_id === userId).map((j) => ({ ...j }));
@@ -158,6 +161,9 @@ function executeQuery(sql: string, rawArgs: unknown[]) {
   }
 
   // FILE_NAMES
+  if (/^SELECT \* FROM file_names$/i.test(normalized)) {
+    return fileNames.map((f) => ({ ...f }));
+  }
   if (/^SELECT \* FROM file_names WHERE job_id = \?$/i.test(normalized)) {
     const jobId = Number(args[0]);
     return fileNames.filter((f) => f.job_id === jobId).map((f) => ({ ...f }));

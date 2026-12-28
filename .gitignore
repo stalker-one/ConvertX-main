@@ -54,4 +54,5 @@ package-lock.json
 /public/results.js
 /public/script.js
 /public/history.js
+/public/stats.js
 /tests/integration/converters/outputs/
