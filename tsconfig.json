@@ -17,16 +17,13 @@
     "forceConsistentCasingInFileNames": true,
     "allowJs": true,
     // non bun init
-    "plugins": [{ "name": "@kitajs/ts-html-plugin" }],
+    "types": ["node"],
     "noUncheckedIndexedAccess": true,
-    // "noUnusedLocals": true,
-    // "noUnusedParameters": true,
     "exactOptionalPropertyTypes": true,
     "noFallthroughCasesInSwitch": true,
     "noImplicitOverride": true,
     "resolveJsonModule": true,
     "esModuleInterop": true
-    // "noImplicitReturns": true
   },
   "include": ["src", "public", "package.json"],
   "exclude": ["dist", "node_modules"]

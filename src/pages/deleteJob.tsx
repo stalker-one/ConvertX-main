@@ -1,55 +1,45 @@
 import { rmSync } from "node:fs";
 
-import { Elysia, t } from "elysia";
+import type { FastifyInstance } from "fastify";
 
 import db from "../db/db";
 import { Jobs } from "../db/types";
 import { WEBROOT } from "../helpers/env";
 import { outputDir, uploadsDir } from "../helpers/paths";
-import { userService } from "./user";
+import { requireAuth } from "../services/user";
 
-export const deleteJob = new Elysia()
-  .use(userService)
-  // SECURE: Use POST instead of GET for state-changing actions to prevent CSRF.
-  // Browsers automatically follow GET links, which can lead to silent data deletion.
-  .post(
+export async function deleteJobRoutes(fastify: FastifyInstance) {
+  fastify.post<{ Params: { jobId: string } }>(
     "/delete/:jobId",
-    ({ params, redirect, user }) => {
+    { preHandler: [requireAuth] },
+    async (req, reply) => {
+      const user = req.authUser!;
       const job = db
         .query("SELECT * FROM jobs WHERE user_id = ? AND id = ?")
         .as(Jobs)
-        .get(user.id, params.jobId);
+        .get(user.id, req.params.jobId);
 
       if (!job) {
-        return redirect(`${WEBROOT}/results`, 302);
+        return reply.redirect(`${WEBROOT}/results`, 302);
       }
 
-      // delete the directories
-      rmSync(`${outputDir}${job.user_id}/${job.id}`, {
-        recursive: true,
-        force: true,
-      });
-      rmSync(`${uploadsDir}${job.user_id}/${job.id}`, {
-        recursive: true,
-        force: true,
-      });
+      rmSync(`${outputDir}${job.user_id}/${job.id}`, { recursive: true, force: true });
+      rmSync(`${uploadsDir}${job.user_id}/${job.id}`, { recursive: true, force: true });
 
-      // delete the job
       db.query("DELETE FROM jobs WHERE id = ?").run(job.id);
-      return redirect(`${WEBROOT}/history`, 302);
+      return reply.redirect(`${WEBROOT}/history`, 302);
     },
-    {
-      auth: true,
-    },
-  )
-  .post(
-    "/delete-multiple",
-    ({ body, user, set }) => {
-      const { jobIds } = body;
+  );
 
-      if (!Array.isArray(jobIds) || jobIds.length === 0) {
-        set.status = 400;
-        return { success: false, message: "Invalid job IDs provided" };
+  fastify.post<{ Body: { jobIds?: unknown } }>(
+    "/delete-multiple",
+    { preHandler: [requireAuth] },
+    async (req, reply) => {
+      const user = req.authUser!;
+      const jobIds = req.body?.jobIds;
+
+      if (!Array.isArray(jobIds) || jobIds.length === 0 || jobIds.length > 100) {
+        return reply.status(400).send({ success: false, message: "Invalid job IDs provided" });
       }
 
       const results = {
@@ -57,8 +47,8 @@ export const deleteJob = new Elysia()
         failed: [] as { jobId: string; error: string }[],
       };
 
-      // Process deletions sequentially for safety
-      for (const jobId of jobIds) {
+      for (const rawId of jobIds) {
+        const jobId = String(rawId);
         try {
           const job = db
             .query("SELECT * FROM jobs WHERE user_id = ? AND id = ?")
@@ -73,26 +63,18 @@ export const deleteJob = new Elysia()
             continue;
           }
 
-          // Delete the directories
           try {
-            rmSync(`${outputDir}${job.user_id}/${job.id}`, {
-              recursive: true,
-              force: true,
-            });
+            rmSync(`${outputDir}${job.user_id}/${job.id}`, { recursive: true, force: true });
           } catch (error) {
             console.error(`Failed to delete output directory for job ${jobId}:`, error);
           }
 
           try {
-            rmSync(`${uploadsDir}${job.user_id}/${job.id}`, {
-              recursive: true,
-              force: true,
-            });
+            rmSync(`${uploadsDir}${job.user_id}/${job.id}`, { recursive: true, force: true });
           } catch (error) {
             console.error(`Failed to delete uploads directory for job ${jobId}:`, error);
           }
 
-          // Delete the job from database
           db.query("DELETE FROM jobs WHERE id = ?").run(job.id);
           results.success.push(jobId);
         } catch (error) {
@@ -110,10 +92,5 @@ export const deleteJob = new Elysia()
         details: results,
       };
     },
-    {
-      auth: true,
-      body: t.Object({
-        jobIds: t.Array(t.String(), { maxItems: 100 }),
-      }),
-    },
   );
+}

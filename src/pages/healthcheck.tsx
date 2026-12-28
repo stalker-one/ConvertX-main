@@ -1,13 +1,7 @@
-import Elysia from "elysia";
+import type { FastifyInstance } from "fastify";
 
-import { userService } from "./user";
-
-export const healthcheck = new Elysia().use(userService).get(
-  "/healthcheck",
-  () => {
+export async function healthcheckRoutes(fastify: FastifyInstance) {
+  fastify.get("/healthcheck", async () => {
     return { status: "ok" };
-  },
-  {
-    auth: false,
-  },
-);
+  });
+}

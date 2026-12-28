@@ -1,98 +1,118 @@
+import { randomUUID } from "node:crypto";
 import { rmSync } from "node:fs";
+import path from "node:path";
 
-import { html } from "@elysiajs/html";
-import { staticPlugin } from "@elysiajs/static";
-import { Elysia } from "elysia";
+import fastifyCookie from "@fastify/cookie";
+import fastifyFormbody from "@fastify/formbody";
+import fastifyJwt from "@fastify/jwt";
+import fastifyMultipart from "@fastify/multipart";
+import fastifyStatic from "@fastify/static";
+import Fastify, { type FastifyInstance } from "fastify";
 
 import db from "./db/db";
 import { Jobs } from "./db/types";
-import { createEdenClient, type EdenAppClient } from "./eden";
 import { AUTO_DELETE_EVERY_N_HOURS, WEBROOT } from "./helpers/env";
 import { outputDir, uploadsDir } from "./helpers/paths";
 import "./helpers/printVersions";
-import { scheduleDelayed, ScheduledTask } from "./helpers/scheduleDelayed";
-import { chooseConverter } from "./pages/chooseConverter";
-import { convert } from "./pages/convert";
-import { deleteFile } from "./pages/deleteFile";
-import { deleteJob } from "./pages/deleteJob";
-import { download } from "./pages/download";
-import { healthcheck } from "./pages/healthcheck";
-import { history } from "./pages/history";
-import { listConverters } from "./pages/listConverters";
-import { results } from "./pages/results";
-import { root } from "./pages/root";
-import { upload } from "./pages/upload";
-import { user } from "./pages/user";
+import { scheduleDelayed, type ScheduledTask } from "./helpers/scheduleDelayed";
+import { chooseConverterRoutes } from "./pages/chooseConverter";
+import { convertRoutes } from "./pages/convert";
+import { deleteFileRoutes } from "./pages/deleteFile";
+import { deleteJobRoutes } from "./pages/deleteJob";
+import { downloadRoutes } from "./pages/download";
+import { healthcheckRoutes } from "./pages/healthcheck";
+import { historyRoutes } from "./pages/history";
+import { listConvertersRoutes } from "./pages/listConverters";
+import { resultsRoutes } from "./pages/results";
+import { rootRoutes } from "./pages/root";
+import { uploadRoutes } from "./pages/upload";
+import { userRoutes } from "./pages/user";
 
-// Re-export the composed app type so consumers can use @elysiajs/eden for type-safe clients.
-export type { App } from "./eden";
+const app = Fastify({
+  logger: false,
+  bodyLimit: 1024 * 1024 * 1024,
+  trustProxy: true,
+});
 
-const app = new Elysia({
-  serve: {
-    maxRequestBodySize: Number.MAX_SAFE_INTEGER,
+await app.register(fastifyCookie);
+await app.register(fastifyFormbody);
+await app.register(fastifyMultipart, {
+  limits: {
+    fileSize: 1024 * 1024 * 1024,
   },
-  prefix: WEBROOT,
-})
-  .use(html())
-  .use(
-    await staticPlugin({
-      assets: "public",
-      prefix: "",
-    }),
-  )
-  .use(user)
-  .use(root)
-  .use(upload)
-  .use(history)
-  .use(convert)
-  .use(download)
-  .use(deleteJob)
-  .use(results)
-  .use(deleteFile)
-  .use(listConverters)
-  .use(chooseConverter)
-  .use(healthcheck)
-  .onError(({ error, code, request }) => {
-    if (code === "NOT_FOUND") {
-      console.warn(`404: ${request.method} ${new URL(request.url).pathname}`);
-      return;
-    }
-    console.error(error);
-  });
+});
+await app.register(fastifyJwt, {
+  secret: process.env.JWT_SECRET || randomUUID(),
+});
 
+const prefix = WEBROOT && WEBROOT !== "/" ? WEBROOT.replace(/\/+$/, "") : "";
+
+await app.register(fastifyStatic, {
+  root: path.resolve(process.cwd(), "public"),
+  prefix: prefix ? `${prefix}/` : "/",
+});
+
+let generatedCss: string | null = null;
 if (process.env.NODE_ENV !== "production") {
-  await import("./helpers/tailwind").then(async ({ generateTailwind }) => {
+  try {
+    const { generateTailwind } = await import("./helpers/tailwind");
     const result = await generateTailwind();
-
-    app.get("/generated.css", ({ set }) => {
-      set.headers["content-type"] = "text/css";
-      return result;
-    });
-  });
+    generatedCss = result.css;
+  } catch (err) {
+    console.warn("Could not generate Tailwind CSS at runtime:", err);
+  }
 }
 
-app.listen(process.env.PORT || 3000);
+const registerRoutes = async (instance: FastifyInstance) => {
+  if (generatedCss !== null) {
+    instance.get("/generated.css", async (_req, reply) => {
+      return reply.type("text/css; charset=utf-8").send(generatedCss);
+    });
+  }
 
-/**
- * Construct the server URL with explicit fallbacks for hostname and port. app.server?.hostname and
- * app.server?.port may be undefined (Elysia's Server type is a union that doesn't expose these
- * directly), so we fall back to "localhost" and the configured/default port respectively.
- */
-const serverUrl = () => {
-  const s = app.server;
-  const host = s?.hostname ?? "localhost";
-  const port = s?.port ?? (process.env.PORT || 3000);
-  return `http://${host}:${port}${WEBROOT}`;
+  await instance.register(userRoutes);
+  await instance.register(rootRoutes);
+  await instance.register(uploadRoutes);
+  await instance.register(historyRoutes);
+  await instance.register(convertRoutes);
+  await instance.register(downloadRoutes);
+  await instance.register(deleteJobRoutes);
+  await instance.register(resultsRoutes);
+  await instance.register(deleteFileRoutes);
+  await instance.register(listConvertersRoutes);
+  await instance.register(chooseConverterRoutes);
+  await instance.register(healthcheckRoutes);
 };
 
-console.log(`🦊 Elysia is running at ${serverUrl()}`);
+if (prefix) {
+  await app.register(registerRoutes, { prefix });
+} else {
+  await app.register(registerRoutes);
+}
 
-// Create an Eden client for type-safe server-side API access and testing.
-export const eden: EdenAppClient = createEdenClient(serverUrl());
+app.setNotFoundHandler((req, reply) => {
+  console.warn(`404: ${req.method} ${req.url}`);
+  reply.status(404).send({ message: "Not Found" });
+});
+
+app.setErrorHandler((error, _req, reply) => {
+  console.error(error);
+  const statusCode =
+    typeof (error as { statusCode?: unknown }).statusCode === "number"
+      ? (error as { statusCode: number }).statusCode
+      : 500;
+  reply.status(statusCode).send({ message: "Internal Server Error" });
+});
+
+const port = Number(process.env.PORT || 3000);
+const host = "0.0.0.0";
+
+await app.listen({ port, host });
+console.log(`ConvertX server running at http://${host}:${port}${prefix}`);
 
 const MILLISECONDS_PER_HOUR = 60 * 60 * 1000;
 const autoDeleteIntervalMs = AUTO_DELETE_EVERY_N_HOURS * MILLISECONDS_PER_HOUR;
-let clearJobsTimer: ScheduledTask;
+let clearJobsTimer: ScheduledTask | undefined;
 
 const clearJobs = () => {
   const jobs = db
@@ -101,7 +121,6 @@ const clearJobs = () => {
     .all(new Date(Date.now() - autoDeleteIntervalMs).toISOString());
 
   for (const job of jobs) {
-    // delete the directories
     rmSync(`${outputDir}${job.user_id}/${job.id}`, {
       recursive: true,
       force: true,
@@ -110,8 +129,6 @@ const clearJobs = () => {
       recursive: true,
       force: true,
     });
-
-    // delete the job
     db.query("DELETE FROM jobs WHERE id = ?").run(job.id);
   }
 
@@ -130,7 +147,7 @@ const handleShutdown = async () => {
     clearJobsTimer.cancel();
   }
   try {
-    await app.stop(true);
+    await app.close();
     db.close();
     process.exit(0);
   } catch (error) {

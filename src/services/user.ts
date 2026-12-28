@@ -1,65 +1,63 @@
-import { randomUUID } from "node:crypto";
-
-import { jwt } from "@elysiajs/jwt";
-import { Elysia, t } from "elysia";
+import type { FastifyReply, FastifyRequest } from "fastify";
 
 import { WEBROOT } from "../helpers/env";
+import { clearCookieOptions } from "../helpers/cookies";
 import { isHtmlPageRequest } from "../helpers/isHtmlPageRequest";
 
-export const userService = new Elysia({ name: "user/service" })
-  .use(
-    jwt({
-      name: "jwt",
-      schema: t.Object({
-        id: t.String(),
-      }),
-      secret: process.env.JWT_SECRET ?? randomUUID(),
-      exp: "7d",
-    }),
-  )
-  .model({
-    signIn: t.Object({
-      email: t.String(),
-      password: t.String(),
-    }),
-    session: t.Cookie({
-      auth: t.String(),
-      jobId: t.Optional(t.String()),
-    }),
-    optionalSession: t.Cookie({
-      auth: t.Optional(t.String()),
-      jobId: t.Optional(t.String()),
-    }),
-  })
-  .macro("auth", {
-    cookie: "optionalSession",
-    async resolve({ request, set, status, jwt, cookie: { auth } }) {
-      const unauthorized = () => {
-        if (isHtmlPageRequest(request)) {
-          set.headers.location = `${WEBROOT}/login`;
-          return status(302, {
-            success: false,
-            message: "Redirecting to login",
-          });
-        }
+export interface AuthUser {
+  id: string;
+}
 
-        return status(401, {
-          success: false,
-          message: "Unauthorized",
-        });
-      };
+declare module "fastify" {
+  interface FastifyRequest {
+    authUser?: AuthUser;
+  }
+}
 
-      if (!auth.value) {
-        return unauthorized();
-      }
-      const user = await jwt.verify(auth.value);
-      if (!user) {
-        auth.remove();
-        return unauthorized();
-      }
-      return {
-        success: true,
-        user,
-      };
-    },
+export async function verifyAuthToken(
+  req: FastifyRequest,
+  token: string | undefined,
+): Promise<AuthUser | false> {
+  if (!token) return false;
+  try {
+    const payload = req.server.jwt.verify<{ id?: string }>(token);
+    if (!payload || typeof payload.id !== "string") {
+      return false;
+    }
+    return { id: payload.id };
+  } catch {
+    return false;
+  }
+}
+
+export async function requireAuth(req: FastifyRequest, reply: FastifyReply) {
+  const unauthorized = () => {
+    if (isHtmlPageRequest(req)) {
+      return reply.redirect(`${WEBROOT}/login`, 302);
+    }
+    return reply.status(401).send({
+      success: false,
+      message: "Unauthorized",
+    });
+  };
+
+  const token = req.cookies.auth;
+  if (!token) {
+    return unauthorized();
+  }
+
+  const user = await verifyAuthToken(req, token);
+  if (!user) {
+    reply.clearCookie("auth", clearCookieOptions(req));
+    return unauthorized();
+  }
+
+  req.authUser = user;
+}
+
+export function sendHtml(reply: FastifyReply, content: string | Promise<string>, statusCode = 200) {
+  return Promise.resolve(content).then((html) => {
+    const doc = html.trimStart().startsWith("<html") ? `<!DOCTYPE html>${html}` : html;
+    return reply.status(statusCode).type("text/html; charset=utf-8").send(doc);
   });
+}

@@ -4,7 +4,7 @@ export const ACCOUNT_REGISTRATION =
 export const HTTP_ALLOWED = process.env.HTTP_ALLOWED?.toLowerCase() === "true" || false;
 
 export const ALLOW_UNAUTHENTICATED =
-  process.env.ALLOW_UNAUTHENTICATED?.toLowerCase() === "true" || false;
+  process.env.ALLOW_UNAUTHENTICATED?.toLowerCase() !== "false";
 
 export const AUTO_DELETE_EVERY_N_HOURS = process.env.AUTO_DELETE_EVERY_N_HOURS
   ? Number(process.env.AUTO_DELETE_EVERY_N_HOURS)

@@ -479,11 +479,14 @@ export function convert(
   outputArgs.push("-auto-orient");
 
   return new Promise((resolve, reject) => {
-    execFile(
-      "magick",
-      [...inputArgs, filePath, ...outputArgs, targetPath],
-      (error, stdout, stderr) => {
+    const args = [...inputArgs, filePath, ...outputArgs, targetPath];
+    const runWith = (bin: string, allowFallback: boolean) => {
+      execFile(bin, args, (error, stdout, stderr) => {
         if (error) {
+          if (allowFallback && (error as NodeJS.ErrnoException).code === "ENOENT") {
+            runWith("convert", false);
+            return;
+          }
           reject(error);
           return;
         }
@@ -497,7 +500,9 @@ export function convert(
         }
 
         resolve("Done");
-      },
-    );
+      });
+    };
+
+    runWith("magick", true);
   });
 }

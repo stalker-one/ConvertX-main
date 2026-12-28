@@ -1,85 +1,101 @@
+import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { rename, unlink } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { access, readdir, rename, unlink } from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 
-import { Elysia } from "elysia";
+import type { FastifyInstance } from "fastify";
 import sanitize from "sanitize-filename";
 
 import db from "../db/db";
 import { WEBROOT } from "../helpers/env";
 import { outputDir } from "../helpers/paths";
-import { userService } from "./user";
+import { requireAuth } from "../services/user";
 
+const execFileAsync = promisify(execFile);
 const archiveBuilds = new Map<string, Promise<void>>();
 
-export const download = new Elysia()
-  .use(userService)
-  .get(
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function downloadRoutes(fastify: FastifyInstance) {
+  fastify.get<{ Params: { userId: string; jobId: string; fileName: string } }>(
     "/download/:userId/:jobId/:fileName",
-    async ({ params, redirect, set, user }) => {
-      const userId = user.id;
-      const job = await db
+    { preHandler: [requireAuth] },
+    async (req, reply) => {
+      const user = req.authUser!;
+      const job = db
         .query("SELECT * FROM jobs WHERE user_id = ? AND id = ?")
-        .get(user.id, params.jobId);
+        .get(user.id, req.params.jobId);
 
       if (!job) {
-        return redirect(`${WEBROOT}/results`, 302);
-      }
-      // parse from URL encoded string
-      const jobId = params.jobId;
-      const fileName = sanitize(params.fileName);
-
-      const filePath = `${outputDir}${userId}/${jobId}/${fileName}`;
-      const file = Bun.file(filePath);
-      if (!(await file.exists())) {
-        set.status = 404;
-        return { message: "Converted file not found." };
+        return reply.redirect(`${WEBROOT}/results`, 302);
       }
 
-      return file;
+      const jobId = sanitize(req.params.jobId);
+      const fileName = sanitize(req.params.fileName);
+      const filePath = path.join(outputDir, user.id, jobId, fileName);
+
+      if (!(await fileExists(filePath))) {
+        return reply.status(404).send({ message: "Converted file not found." });
+      }
+
+      return reply
+        .header("Content-Disposition", `attachment; filename="${fileName}"`)
+        .type("application/octet-stream")
+        .send(createReadStream(filePath));
     },
-    {
-      auth: true,
-    },
-  )
-  .get(
+  );
+
+  fastify.get<{ Params: { jobId: string } }>(
     "/archive/:jobId",
-    async ({ params, redirect, user }) => {
-      const userId = user.id;
-      const job = await db
+    { preHandler: [requireAuth] },
+    async (req, reply) => {
+      const user = req.authUser!;
+      const job = db
         .query("SELECT * FROM jobs WHERE user_id = ? AND id = ?")
-        .get(user.id, params.jobId);
+        .get(user.id, req.params.jobId);
 
       if (!job) {
-        return redirect(`${WEBROOT}/results`, 302);
+        return reply.redirect(`${WEBROOT}/results`, 302);
       }
 
-      const jobId = decodeURIComponent(params.jobId);
-      const outputPath = `${outputDir}${userId}/${jobId}`;
-      const outputTar = path.join(outputPath, `converted_files_${jobId}.tar`);
+      const jobId = sanitize(decodeURIComponent(req.params.jobId));
+      const outputPath = path.join(outputDir, user.id, jobId);
+      const outputTarName = `converted_files_${jobId}.tar`;
+      const outputTar = path.join(outputPath, outputTarName);
 
-      const archiveKey = `${userId}/${jobId}`;
+      const archiveKey = `${user.id}/${jobId}`;
       let archiveBuild = archiveBuilds.get(archiveKey);
       if (!archiveBuild) {
         const build = async () => {
-          const outputTarName = path.basename(outputTar);
-          const outputTarTempName = `${outputTarName}.tmp-${randomUUID()}`;
-          const outputTarTemp = path.join(outputPath, outputTarTempName);
-
+          const outputTarTemp = path.join(outputPath, `${outputTarName}.tmp-${randomUUID()}`);
           try {
-            const files: Record<string, Uint8Array> = {};
-            const glob = new Bun.Glob("**/*");
-            for await (const file of glob.scan({ cwd: outputPath, onlyFiles: true, dot: true })) {
-              if (file !== outputTarName && !file.startsWith(`${outputTarName}.tmp-`)) {
-                files[file] = new Uint8Array(
-                  await Bun.file(path.join(outputPath, file)).arrayBuffer(),
-                );
-              }
-            }
-            await Bun.Archive.write(outputTarTemp, files);
+            const entries = await readdir(outputPath, { withFileTypes: true });
+            const filesToArchive = entries
+              .filter(
+                (entry) =>
+                  entry.isFile() &&
+                  entry.name !== outputTarName &&
+                  !entry.name.startsWith(`${outputTarName}.tmp-`),
+              )
+              .map((entry) => entry.name);
+
+            const tarArgs =
+              filesToArchive.length > 0
+                ? ["-cf", outputTarTemp, "-C", outputPath, ...filesToArchive]
+                : ["-cf", outputTarTemp, "-T", "/dev/null"];
+            await execFileAsync("tar", tarArgs);
             await rename(outputTarTemp, outputTar);
           } finally {
-            if (await Bun.file(outputTarTemp).exists()) {
+            if (await fileExists(outputTarTemp)) {
               await unlink(outputTarTemp);
             }
           }
@@ -90,10 +106,12 @@ export const download = new Elysia()
         });
         archiveBuilds.set(archiveKey, archiveBuild);
       }
+
       await archiveBuild;
-      return Bun.file(outputTar);
-    },
-    {
-      auth: true,
+      return reply
+        .header("Content-Disposition", `attachment; filename="${outputTarName}"`)
+        .type("application/x-tar")
+        .send(createReadStream(outputTar));
     },
   );
+}

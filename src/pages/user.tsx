@@ -1,27 +1,26 @@
-import { Elysia, t } from "elysia";
+import bcrypt from "bcryptjs";
+import type { FastifyInstance } from "fastify";
 
 import { BaseHtml } from "../components/base";
 import { Header } from "../components/header";
 import db from "../db/db";
 import { User } from "../db/types";
+import { clearCookieOptions, getCookieOptions } from "../helpers/cookies";
 import {
   ACCOUNT_REGISTRATION,
   ALLOW_UNAUTHENTICATED,
   BRANDING,
   HIDE_HISTORY,
-  HTTP_ALLOWED,
   WEBROOT,
 } from "../helpers/env";
-import { userService } from "../services/user";
-
-export { userService } from "../services/user";
+import { requireAuth, sendHtml, verifyAuthToken } from "../services/user";
 
 export let FIRST_RUN = db.query("SELECT * FROM users").get() === null || false;
 
 function ErrorBanner({ message }: { message: string }) {
   return (
     <div
-      class="rounded-sm border border-red-500/40 bg-red-500/10 px-3 py-2 text-red-300"
+      class="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
       role="alert"
     >
       <p safe>{message}</p>
@@ -31,7 +30,7 @@ function ErrorBanner({ message }: { message: string }) {
 
 function LoginPage({ error, email = "" }: { error?: string; email?: string }) {
   return (
-    <BaseHtml webroot={WEBROOT} title="ConvertX | Login">
+    <BaseHtml webroot={WEBROOT} title="ConvertX — Login">
       <>
         <Header
           webroot={WEBROOT}
@@ -40,55 +39,50 @@ function LoginPage({ error, email = "" }: { error?: string; email?: string }) {
           allowUnauthenticated={ALLOW_UNAUTHENTICATED}
           hideHistory={HIDE_HISTORY}
         />
-        <main
-          class={`
-            w-full flex-1 px-2
-            sm:px-4
-          `}
-        >
-          <article class="article">
+        <main class="flex w-full flex-1 items-center justify-center bg-subtle px-4 py-12">
+          <div class="panel max-w-md space-y-6">
+            <div>
+              <h1 class="text-2xl font-bold tracking-tight text-ink">Sign in</h1>
+              <p class="mt-1 text-sm text-ink-secondary">
+                Access your conversion history and saved settings.
+              </p>
+            </div>
             <form method="post" class="flex flex-col gap-4">
               {error ? <ErrorBanner message={error} /> : null}
-              <fieldset class="mb-4 flex flex-col gap-4">
-                <label class="flex flex-col gap-1">
-                  Email
-                  <input
-                    type="email"
-                    name="email"
-                    class="rounded-sm bg-neutral-800 p-3"
-                    placeholder="Email"
-                    autocomplete="email"
-                    value={email}
-                    autofocus
-                    required
-                  />
-                </label>
-                <label class="flex flex-col gap-1">
-                  Password
-                  <input
-                    type="password"
-                    name="password"
-                    class="rounded-sm bg-neutral-800 p-3"
-                    placeholder="Password"
-                    autocomplete="current-password"
-                    required
-                  />
-                </label>
-              </fieldset>
-              <div class="flex flex-row gap-4">
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                Email
+                <input
+                  type="email"
+                  name="email"
+                  class="input-field"
+                  placeholder="you@example.com"
+                  autocomplete="email"
+                  value={email}
+                  autofocus
+                  required
+                />
+              </label>
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                Password
+                <input
+                  type="password"
+                  name="password"
+                  class="input-field"
+                  placeholder="Enter password"
+                  autocomplete="current-password"
+                  required
+                />
+              </label>
+              <div class="flex flex-row gap-3 pt-1">
                 {ACCOUNT_REGISTRATION ? (
-                  <a
-                    href={`${WEBROOT}/register`}
-                    role="button"
-                    class="w-full btn-secondary text-center"
-                  >
+                  <a href={`${WEBROOT}/register`} role="button" class="btn-secondary flex-1">
                     Register
                   </a>
                 ) : null}
-                <input type="submit" value="Login" class="w-full btn-primary" />
+                <input type="submit" value="Sign in" class="btn-primary flex-1" />
               </div>
             </form>
-          </article>
+          </div>
         </main>
       </>
     </BaseHtml>
@@ -97,7 +91,7 @@ function LoginPage({ error, email = "" }: { error?: string; email?: string }) {
 
 function AccountPage({ email, error }: { email: string; error?: string }) {
   return (
-    <BaseHtml webroot={WEBROOT} title="ConvertX | Account">
+    <BaseHtml webroot={WEBROOT} title="ConvertX — Account">
       <>
         <Header
           webroot={WEBROOT}
@@ -107,131 +101,112 @@ function AccountPage({ email, error }: { email: string; error?: string }) {
           hideHistory={HIDE_HISTORY}
           loggedIn
         />
-        <main
-          class={`
-            w-full flex-1 px-2
-            sm:px-4
-          `}
-        >
-          <article class="article">
+        <main class="flex w-full flex-1 items-center justify-center bg-subtle px-4 py-12">
+          <div class="panel max-w-md space-y-6">
+            <div>
+              <h1 class="text-2xl font-bold tracking-tight text-ink">Account settings</h1>
+              <p class="mt-1 text-sm text-ink-secondary">Update your email address or password.</p>
+            </div>
             <form method="post" class="flex flex-col gap-4">
               {error ? <ErrorBanner message={error} /> : null}
-              <fieldset class="mb-4 flex flex-col gap-4">
-                <label class="flex flex-col gap-1">
-                  Email
-                  <input
-                    type="email"
-                    name="email"
-                    class="rounded-sm bg-neutral-800 p-3"
-                    placeholder="Email"
-                    autocomplete="email"
-                    value={email}
-                    required
-                  />
-                </label>
-                <label class="flex flex-col gap-1">
-                  Password (leave blank for unchanged)
-                  <input
-                    type="password"
-                    name="newPassword"
-                    class="rounded-sm bg-neutral-800 p-3"
-                    placeholder="Password"
-                    autocomplete="new-password"
-                  />
-                </label>
-                <label class="flex flex-col gap-1">
-                  Current Password
-                  <input
-                    type="password"
-                    name="password"
-                    class="rounded-sm bg-neutral-800 p-3"
-                    placeholder="Password"
-                    autocomplete="current-password"
-                    required
-                  />
-                </label>
-              </fieldset>
-              <div role="group">
-                <input type="submit" value="Update" class="w-full btn-primary" />
-              </div>
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                Email
+                <input
+                  type="email"
+                  name="email"
+                  class="input-field"
+                  placeholder="you@example.com"
+                  autocomplete="email"
+                  value={email}
+                  required
+                />
+              </label>
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                New password (optional)
+                <input
+                  type="password"
+                  name="newPassword"
+                  class="input-field"
+                  placeholder="Leave blank to keep current"
+                  autocomplete="new-password"
+                />
+              </label>
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                Current password
+                <input
+                  type="password"
+                  name="password"
+                  class="input-field"
+                  placeholder="Confirm with current password"
+                  autocomplete="current-password"
+                  required
+                />
+              </label>
+              <input type="submit" value="Save changes" class="btn-primary mt-1 w-full" />
             </form>
-          </article>
+          </div>
         </main>
       </>
     </BaseHtml>
   );
 }
 
-export const user = new Elysia()
-  .use(userService)
-  .get("/setup", ({ redirect }) => {
+export async function userRoutes(fastify: FastifyInstance) {
+  fastify.get("/setup", async (_req, reply) => {
     if (!FIRST_RUN) {
-      return redirect(`${WEBROOT}/login`, 302);
+      return reply.redirect(`${WEBROOT}/login`, 302);
     }
 
-    return (
-      <BaseHtml title="ConvertX | Setup" webroot={WEBROOT}>
-        <main
-          class={`
-            mx-auto w-full max-w-4xl flex-1 px-2
-            sm:px-4
-          `}
-        >
-          <h1 class="my-8 text-3xl">Welcome to ConvertX!</h1>
-          <article class="article p-0">
-            <header class="w-full bg-neutral-800 p-4">Create your account</header>
-            <form method="post" action={`${WEBROOT}/register`} class="p-4">
-              <fieldset class="mb-4 flex flex-col gap-4">
-                <label class="flex flex-col gap-1">
-                  Email
-                  <input
-                    type="email"
-                    name="email"
-                    class="rounded-sm bg-neutral-800 p-3"
-                    placeholder="Email"
-                    autocomplete="email"
-                    required
-                  />
-                </label>
-                <label class="flex flex-col gap-1">
-                  Password
-                  <input
-                    type="password"
-                    name="password"
-                    class="rounded-sm bg-neutral-800 p-3"
-                    placeholder="Password"
-                    autocomplete="current-password"
-                    required
-                  />
-                </label>
-              </fieldset>
-              <input type="submit" value="Create account" class="btn-primary" />
+    return sendHtml(
+      reply,
+      <BaseHtml title="ConvertX — Setup" webroot={WEBROOT}>
+        <main class="flex min-h-screen w-full flex-1 items-center justify-center bg-subtle px-4 py-12">
+          <div class="panel max-w-md space-y-6">
+            <div>
+              <h1 class="text-2xl font-bold tracking-tight text-ink">Welcome to ConvertX</h1>
+              <p class="mt-1 text-sm text-ink-secondary">
+                Create your administrator account to get started.
+              </p>
+            </div>
+            <form method="post" action={`${WEBROOT}/register`} class="flex flex-col gap-4">
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                Email
+                <input
+                  type="email"
+                  name="email"
+                  class="input-field"
+                  placeholder="you@example.com"
+                  autocomplete="email"
+                  required
+                />
+              </label>
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                Password
+                <input
+                  type="password"
+                  name="password"
+                  class="input-field"
+                  placeholder="Create a password"
+                  autocomplete="new-password"
+                  required
+                />
+              </label>
+              <input type="submit" value="Create account" class="btn-primary mt-1 w-full" />
             </form>
-            <footer class="p-4">
-              Report any issues on{" "}
-              <a
-                class={`
-                  text-accent-500 underline
-                  hover:text-accent-400
-                `}
-                href="https://github.com/C4illin/ConvertX"
-              >
-                GitHub
-              </a>
-              .
-            </footer>
-          </article>
+          </div>
         </main>
-      </BaseHtml>
+      </BaseHtml>,
     );
-  })
-  .get("/register", ({ redirect }) => {
+  });
+
+  fastify.get("/register", async (_req, reply) => {
     if (!ACCOUNT_REGISTRATION) {
-      return redirect(`${WEBROOT}/login`, 302);
+      return reply.redirect(`${WEBROOT}/login`, 302);
     }
 
-    return (
-      <BaseHtml webroot={WEBROOT} title="ConvertX | Register">
+    return sendHtml(
+      reply,
+      <BaseHtml webroot={WEBROOT} title="ConvertX — Register">
         <>
           <Header
             webroot={WEBROOT}
@@ -240,227 +215,173 @@ export const user = new Elysia()
             allowUnauthenticated={ALLOW_UNAUTHENTICATED}
             hideHistory={HIDE_HISTORY}
           />
-          <main
-            class={`
-              w-full flex-1 px-2
-              sm:px-4
-            `}
-          >
-            <article class="article">
+          <main class="flex w-full flex-1 items-center justify-center bg-subtle px-4 py-12">
+            <div class="panel max-w-md space-y-6">
+              <div>
+                <h1 class="text-2xl font-bold tracking-tight text-ink">Create account</h1>
+                <p class="mt-1 text-sm text-ink-secondary">
+                  Save your conversion history across sessions.
+                </p>
+              </div>
               <form method="post" class="flex flex-col gap-4">
-                <fieldset class="mb-4 flex flex-col gap-4">
-                  <label class="flex flex-col gap-1">
-                    Email
-                    <input
-                      type="email"
-                      name="email"
-                      class="rounded-sm bg-neutral-800 p-3"
-                      placeholder="Email"
-                      autocomplete="email"
-                      required
-                    />
-                  </label>
-                  <label class="flex flex-col gap-1">
-                    Password
-                    <input
-                      type="password"
-                      name="password"
-                      class="rounded-sm bg-neutral-800 p-3"
-                      placeholder="Password"
-                      autocomplete="current-password"
-                      required
-                    />
-                  </label>
-                </fieldset>
-                <input type="submit" value="Register" class="w-full btn-primary" />
+                <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                  Email
+                  <input
+                    type="email"
+                    name="email"
+                    class="input-field"
+                    placeholder="you@example.com"
+                    autocomplete="email"
+                    required
+                  />
+                </label>
+                <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                  Password
+                  <input
+                    type="password"
+                    name="password"
+                    class="input-field"
+                    placeholder="Create a password"
+                    autocomplete="new-password"
+                    required
+                  />
+                </label>
+                <input type="submit" value="Register" class="btn-primary mt-1 w-full" />
               </form>
-            </article>
+            </div>
           </main>
         </>
-      </BaseHtml>
+      </BaseHtml>,
     );
-  })
-  .post(
-    "/register",
-    async ({ body: { email, password }, set, redirect, jwt, cookie: { auth } }) => {
-      if (!ACCOUNT_REGISTRATION && !FIRST_RUN) {
-        return redirect(`${WEBROOT}/login`, 302);
-      }
+  });
 
-      if (FIRST_RUN) {
-        FIRST_RUN = false;
-      }
-
-      const existingUser = await db.query("SELECT * FROM users WHERE email = ?").get(email);
-      if (existingUser) {
-        set.status = 400;
-        return {
-          message: "Email already in use.",
-        };
-      }
-      const savedPassword = await Bun.password.hash(password);
-
-      db.query("INSERT INTO users (email, password) VALUES (?, ?)").run(email, savedPassword);
-
-      const user = db.query("SELECT * FROM users WHERE email = ?").as(User).get(email);
-
-      if (!user) {
-        set.status = 500;
-        return {
-          message: "Failed to create user.",
-        };
-      }
-
-      const accessToken = await jwt.sign({
-        id: String(user.id),
-      });
-
-      if (!auth) {
-        set.status = 500;
-        return {
-          message: "No auth cookie, perhaps your browser is blocking cookies.",
-        };
-      }
-
-      // set cookie
-      auth.set({
-        value: accessToken,
-        httpOnly: true,
-        secure: !HTTP_ALLOWED,
-        maxAge: 60 * 60 * 24 * 7,
-        sameSite: "strict",
-      });
-
-      return redirect(`${WEBROOT}/`, 302);
-    },
-    { body: "signIn" },
-  )
-  .get(
-    "/login",
-    async ({ jwt, redirect, cookie: { auth } }) => {
-      if (FIRST_RUN) {
-        return redirect(`${WEBROOT}/setup`, 302);
-      }
-
-      // if already logged in, redirect to home
-      if (auth?.value) {
-        const user = await jwt.verify(auth.value);
-
-        if (user) {
-          return redirect(`${WEBROOT}/`, 302);
-        }
-
-        auth.remove();
-      }
-
-      return <LoginPage />;
-    },
-    { body: "signIn", cookie: "optionalSession" },
-  )
-  .post(
-    "/login",
-    async function handler({ body, set, redirect, jwt, cookie: { auth } }) {
-      const existingUser = db.query("SELECT * FROM users WHERE email = ?").as(User).get(body.email);
-
-      if (!existingUser) {
-        set.status = 403;
-        return <LoginPage error="Invalid credentials." email={body.email} />;
-      }
-
-      const validPassword = await Bun.password.verify(body.password, existingUser.password);
-
-      if (!validPassword) {
-        set.status = 403;
-        return <LoginPage error="Invalid credentials." email={body.email} />;
-      }
-
-      const accessToken = await jwt.sign({
-        id: String(existingUser.id),
-      });
-
-      if (!auth) {
-        set.status = 500;
-        return {
-          message: "No auth cookie, perhaps your browser is blocking cookies.",
-        };
-      }
-
-      // set cookie
-      auth.set({
-        value: accessToken,
-        httpOnly: true,
-        secure: !HTTP_ALLOWED,
-        maxAge: 60 * 60 * 24 * 7,
-        sameSite: "strict",
-      });
-
-      return redirect(`${WEBROOT}/`, 302);
-    },
-    { body: "signIn" },
-  )
-  .get("/logoff", ({ redirect, cookie: { auth } }) => {
-    if (auth?.value) {
-      auth.remove();
+  fastify.post<{ Body: { email?: string; password?: string } }>("/register", async (req, reply) => {
+    if (!ACCOUNT_REGISTRATION && !FIRST_RUN) {
+      return reply.redirect(`${WEBROOT}/login`, 302);
     }
 
-    return redirect(`${WEBROOT}/login`, 302);
-  })
-  .post("/logoff", ({ redirect, cookie: { auth } }) => {
-    if (auth?.value) {
-      auth.remove();
+    const email = req.body?.email?.trim() ?? "";
+    const password = req.body?.password ?? "";
+    if (!email || !password) {
+      return reply.status(400).send({ message: "Email and password are required." });
     }
 
-    return redirect(`${WEBROOT}/login`, 302);
-  })
-  .get(
+    if (FIRST_RUN) {
+      FIRST_RUN = false;
+    }
+
+    const existingUser = db.query("SELECT * FROM users WHERE email = ?").get(email);
+    if (existingUser) {
+      return reply.status(400).send({ message: "Email already in use." });
+    }
+
+    const savedPassword = await bcrypt.hash(password, 10);
+    db.query("INSERT INTO users (email, password) VALUES (?, ?)").run(email, savedPassword);
+
+    const user = db.query("SELECT * FROM users WHERE email = ?").as(User).get(email);
+    if (!user) {
+      return reply.status(500).send({ message: "Failed to create user." });
+    }
+
+    const accessToken = fastify.jwt.sign({ id: String(user.id) }, { expiresIn: "7d" });
+    reply.setCookie("auth", accessToken, getCookieOptions(req, 60 * 60 * 24 * 7));
+
+    return reply.redirect(`${WEBROOT}/`, 302);
+  });
+
+  fastify.get("/login", async (req, reply) => {
+    if (FIRST_RUN && !ALLOW_UNAUTHENTICATED) {
+      return reply.redirect(`${WEBROOT}/setup`, 302);
+    }
+
+    const authCookie = req.cookies.auth;
+    if (authCookie) {
+      const user = await verifyAuthToken(req, authCookie);
+      if (user) {
+        return reply.redirect(`${WEBROOT}/`, 302);
+      }
+      reply.clearCookie("auth", clearCookieOptions(req));
+    }
+
+    return sendHtml(reply, <LoginPage />);
+  });
+
+  fastify.post<{ Body: { email?: string; password?: string } }>("/login", async (req, reply) => {
+    const email = req.body?.email ?? "";
+    const password = req.body?.password ?? "";
+
+    const existingUser = db.query("SELECT * FROM users WHERE email = ?").as(User).get(email);
+    if (!existingUser) {
+      return sendHtml(reply, <LoginPage error="Invalid credentials." email={email} />, 403);
+    }
+
+    const validPassword = await bcrypt.compare(password, existingUser.password);
+    if (!validPassword) {
+      return sendHtml(reply, <LoginPage error="Invalid credentials." email={email} />, 403);
+    }
+
+    const accessToken = fastify.jwt.sign({ id: String(existingUser.id) }, { expiresIn: "7d" });
+    reply.setCookie("auth", accessToken, getCookieOptions(req, 60 * 60 * 24 * 7));
+
+    return reply.redirect(`${WEBROOT}/`, 302);
+  });
+
+  fastify.get("/logoff", async (req, reply) => {
+    reply.clearCookie("auth", clearCookieOptions(req));
+    return reply.redirect(`${WEBROOT}/login`, 302);
+  });
+
+  fastify.post("/logoff", async (req, reply) => {
+    reply.clearCookie("auth", clearCookieOptions(req));
+    return reply.redirect(`${WEBROOT}/login`, 302);
+  });
+
+  fastify.get("/account", { preHandler: [requireAuth] }, async (req, reply) => {
+    if (!req.authUser) {
+      return reply.redirect(`${WEBROOT}/`, 302);
+    }
+
+    const userData = db.query("SELECT * FROM users WHERE id = ?").as(User).get(req.authUser.id);
+    if (!userData) {
+      return reply.redirect(`${WEBROOT}/`, 302);
+    }
+
+    return sendHtml(reply, <AccountPage email={userData.email} />);
+  });
+
+  fastify.post<{ Body: { email?: string; newPassword?: string; password?: string } }>(
     "/account",
-    async ({ user, redirect }) => {
+    async (req, reply) => {
+      const authCookie = req.cookies.auth;
+      if (!authCookie) {
+        return reply.redirect(`${WEBROOT}/login`, 302);
+      }
+
+      const user = await verifyAuthToken(req, authCookie);
       if (!user) {
-        return redirect(`${WEBROOT}/`, 302);
+        return reply.redirect(`${WEBROOT}/login`, 302);
       }
 
-      const userData = db.query("SELECT * FROM users WHERE id = ?").as(User).get(user.id);
-
-      if (!userData) {
-        return redirect(`${WEBROOT}/`, 302);
-      }
-
-      return <AccountPage email={userData.email} />;
-    },
-    {
-      auth: true,
-    },
-  )
-  .post(
-    "/account",
-    async function handler({ body, set, redirect, jwt, cookie: { auth } }) {
-      if (!auth?.value) {
-        return redirect(`${WEBROOT}/login`, 302);
-      }
-
-      const user = await jwt.verify(auth.value);
-      if (!user) {
-        return redirect(`${WEBROOT}/login`, 302);
-      }
       const existingUser = db.query("SELECT * FROM users WHERE id = ?").as(User).get(user.id);
-
       if (!existingUser) {
-        if (auth?.value) {
-          auth.remove();
-        }
-        return redirect(`${WEBROOT}/login`, 302);
+        reply.clearCookie("auth", clearCookieOptions(req));
+        return reply.redirect(`${WEBROOT}/login`, 302);
       }
 
-      const validPassword = await Bun.password.verify(body.password, existingUser.password);
+      const body = req.body ?? {};
+      const validPassword = await bcrypt.compare(body.password ?? "", existingUser.password);
       const emailValue = body.email || existingUser.email;
 
       if (!validPassword) {
-        set.status = 403;
-        return <AccountPage email={emailValue} error="Invalid credentials." />;
+        return sendHtml(
+          reply,
+          <AccountPage email={emailValue} error="Invalid credentials." />,
+          403,
+        );
       }
 
-      const fields = [];
-      const values = [];
+      const fields: string[] = [];
+      const values: string[] = [];
 
       if (body.email) {
         const existingEmailUser = db
@@ -468,15 +389,19 @@ export const user = new Elysia()
           .as(User)
           .get(body.email);
         if (existingEmailUser && existingEmailUser.id.toString() !== user.id) {
-          set.status = 409;
-          return <AccountPage email={emailValue} error="Email already in use." />;
+          return sendHtml(
+            reply,
+            <AccountPage email={emailValue} error="Email already in use." />,
+            409,
+          );
         }
         fields.push("email");
         values.push(body.email);
       }
+
       if (body.newPassword) {
         fields.push("password");
-        values.push(await Bun.password.hash(body.newPassword));
+        values.push(await bcrypt.hash(body.newPassword, 10));
       }
 
       if (fields.length > 0) {
@@ -485,14 +410,7 @@ export const user = new Elysia()
         ).run(...values, user.id);
       }
 
-      return redirect(`${WEBROOT}/`, 302);
-    },
-    {
-      body: t.Object({
-        email: t.MaybeEmpty(t.String()),
-        newPassword: t.MaybeEmpty(t.String()),
-        password: t.String(),
-      }),
-      cookie: "session",
+      return reply.redirect(`${WEBROOT}/`, 302);
     },
   );
+}

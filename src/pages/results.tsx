@@ -1,15 +1,16 @@
-import { Elysia } from "elysia";
+import type { FastifyInstance } from "fastify";
 
 import { BaseHtml } from "../components/base";
 import { Header } from "../components/header";
 import db from "../db/db";
 import { Filename, Jobs } from "../db/types";
 import { buildDownloadUrl } from "../helpers/buildDownloadUrl";
+import { clearCookieOptions } from "../helpers/cookies";
 import { ALLOW_UNAUTHENTICATED, BRANDING, WEBROOT } from "../helpers/env";
 import { DeleteIcon } from "../icons/delete";
 import { DownloadIcon } from "../icons/download";
 import { EyeIcon } from "../icons/eye";
-import { userService } from "./user";
+import { requireAuth, sendHtml } from "../services/user";
 
 function ResultsArticle({
   job,
@@ -22,165 +23,166 @@ function ResultsArticle({
 }) {
   const isCompleted =
     job.status === "completed" || (job.status !== "pending" && files.length >= job.num_files);
-  const progressMax = Math.max(job.num_files, files.length);
+  const progressMax = Math.max(job.num_files, files.length, 1);
   const pendingStyle = isCompleted ? "" : "pointer-events: none;";
-  const pendingAttrs = isCompleted ? "" : { disabled: true, "aria-busy": "true" };
+  const pendingAttrs = isCompleted ? {} : { disabled: true, "aria-busy": "true" };
 
   return (
-    <article class="article">
-      <div class="mb-4 flex items-center justify-between">
-        <h1 class="text-xl">Results</h1>
-        <div class="flex flex-row gap-4">
+    <div class="mx-auto w-full max-w-4xl px-4 py-10 sm:px-6">
+      <div class="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-ink">
+            {isCompleted ? "Your files are ready" : "Converting your files…"}
+          </h1>
+          <p class="mt-1 text-sm text-ink-secondary tabular-nums">
+            Job #{job.id} · {files.length} of {job.num_files} processed
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <a href={`${WEBROOT}/#workbench`} class="btn-secondary">
+            Convert more
+          </a>
           <form action={`${WEBROOT}/delete/${job.id}`} method="POST">
             <button
               type="submit"
               style={pendingStyle}
-              class="flex btn-secondary flex-row gap-2 text-contrast"
+              class="btn-secondary text-rose-600 dark:text-rose-400"
               {...pendingAttrs}
             >
-              <DeleteIcon /> <p>Delete</p>
+              <DeleteIcon />
+              <span>Delete</span>
             </button>
           </form>
           <a
             style={pendingStyle}
             href={`${WEBROOT}/archive/${job.id}`}
             download={`converted_files_${job.id}.tar`}
-            class="flex btn-primary flex-row gap-2 text-contrast"
+            class="btn-secondary"
             {...pendingAttrs}
           >
-            <DownloadIcon /> <p>Tar</p>
+            <DownloadIcon />
+            <span>TAR</span>
           </a>
-          <button class="flex btn-primary flex-row gap-2 text-contrast" data-action="download-all">
-            <DownloadIcon /> <p>All</p>
+          <button
+            type="button"
+            class="btn-primary"
+            data-action="download-all"
+            style={pendingStyle}
+            {...pendingAttrs}
+          >
+            <DownloadIcon />
+            <span>Download all</span>
           </button>
         </div>
       </div>
-      <progress
-        max={progressMax}
-        {...(isCompleted ? { value: progressMax } : "")}
-        class={`
-          mb-4 inline-block h-2 w-full appearance-none overflow-hidden rounded-full border-0
-          bg-neutral-700 bg-none text-accent-500 accent-accent-500
-          [&::-moz-progress-bar]:bg-accent-500
-          [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:[background:none]
-          [&[value]::-webkit-progress-value]:bg-accent-500
-          [&[value]::-webkit-progress-value]:transition-[inline-size]
-        `}
-      />
-      <table
-        class={`
-          w-full table-auto rounded-sm bg-neutral-900 text-left
-          [&_td]:p-4
-          [&_tr]:rounded-sm [&_tr]:border-b [&_tr]:border-neutral-800
-        `}
-      >
-        <thead>
-          <tr>
-            <th
-              class={`
-                p-2
-                sm:px-4
-              `}
-            >
-              Converted File Name
-            </th>
-            <th
-              class={`
-                p-2
-                sm:px-4
-              `}
-            >
-              Status
-            </th>
-            <th
-              class={`
-                p-2
-                sm:px-4
-              `}
-            >
-              Actions
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {files.map((file) => {
-            const conversionFailed = ["Failed, check logs", "File type not supported"].includes(
-              file.status,
-            );
 
-            return (
-              <tr>
-                <td safe class="max-w-[20vw] truncate">
-                  {file.output_file_name}
-                </td>
-                <td safe>{file.status}</td>
-                <td class="flex flex-row gap-4">
-                  {conversionFailed ? (
-                    <span class="text-neutral-500">Unavailable</span>
-                  ) : (
-                    <>
-                      <a
-                        class={`
-                          text-accent-500 underline
-                          hover:text-accent-400
-                        `}
-                        href={buildDownloadUrl(WEBROOT, outputPath, file.output_file_name)}
-                      >
-                        <EyeIcon />
-                      </a>
-                      <a
-                        class={`
-                          text-accent-500 underline
-                          hover:text-accent-400
-                        `}
-                        href={buildDownloadUrl(WEBROOT, outputPath, file.output_file_name)}
-                        download={file.output_file_name}
-                      >
-                        <DownloadIcon />
-                      </a>
-                    </>
-                  )}
-                </td>
+      <div class="panel space-y-5">
+        <progress
+          max={progressMax}
+          {...(isCompleted ? { value: progressMax } : {})}
+          class="block h-2 w-full appearance-none overflow-hidden rounded-full bg-muted accent-brand [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-brand"
+        />
+
+        <div class="overflow-x-auto">
+          <table class="w-full table-auto text-left text-sm">
+            <thead>
+              <tr class="border-b border-line text-xs font-semibold text-ink-muted">
+                <th class="py-3 pr-4">File name</th>
+                <th class="py-3 pr-4">Status</th>
+                <th class="py-3 text-right">Actions</th>
               </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </article>
+            </thead>
+            <tbody>
+              {files.map((file) => {
+                const conversionFailed = ["Failed, check logs", "File type not supported"].includes(
+                  file.status,
+                );
+
+                return (
+                  <tr class="border-b border-line last:border-b-0">
+                    <td safe class="max-w-[40vw] truncate py-3.5 pr-4 font-medium text-ink">
+                      {file.output_file_name}
+                    </td>
+                    <td
+                      safe
+                      class={
+                        conversionFailed
+                          ? "py-3.5 pr-4 text-rose-600 dark:text-rose-400"
+                          : "py-3.5 pr-4 text-emerald-700 dark:text-emerald-400"
+                      }
+                    >
+                      {file.status}
+                    </td>
+                    <td class="py-3.5 text-right">
+                      {conversionFailed ? (
+                        <span class="text-xs text-ink-muted">Unavailable</span>
+                      ) : (
+                        <div class="inline-flex items-center justify-end gap-3">
+                          <a
+                            class="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary hover:text-ink"
+                            href={buildDownloadUrl(WEBROOT, outputPath, file.output_file_name)}
+                            aria-label={`Preview ${file.output_file_name}`}
+                          >
+                            <EyeIcon />
+                            <span class="hidden sm:inline">View</span>
+                          </a>
+                          <a
+                            class="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:text-brand-hover"
+                            href={buildDownloadUrl(WEBROOT, outputPath, file.output_file_name)}
+                            download={file.output_file_name}
+                          >
+                            <DownloadIcon />
+                            <span>Download</span>
+                          </a>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+              {files.length === 0 && (
+                <tr>
+                  <td colspan="3" class="py-8 text-center text-sm text-ink-muted">
+                    Processing files. This page updates automatically.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   );
 }
 
-export const results = new Elysia()
-  .use(userService)
-  .get(
+export async function resultsRoutes(fastify: FastifyInstance) {
+  fastify.get<{ Params: { jobId: string } }>(
     "/results/:jobId",
-    async ({ params, set, cookie: { job_id }, user }) => {
-      if (job_id?.value) {
-        // Clear the job_id cookie since we are viewing the results
-        job_id.remove();
+    { preHandler: [requireAuth] },
+    async (req, reply) => {
+      const user = req.authUser!;
+      if (req.cookies.job_id) {
+        reply.clearCookie("job_id", clearCookieOptions(req));
       }
 
       const job = db
         .query("SELECT * FROM jobs WHERE user_id = ? AND id = ?")
         .as(Jobs)
-        .get(user.id, params.jobId);
+        .get(user.id, req.params.jobId);
 
       if (!job) {
-        set.status = 404;
-        return {
-          message: "Job not found.",
-        };
+        return reply.status(404).send({ message: "Job not found." });
       }
 
-      const outputPath = `${user.id}/${params.jobId}/`;
-
+      const outputPath = `${user.id}/${req.params.jobId}/`;
       const files = db
         .query("SELECT * FROM file_names WHERE job_id = ?")
         .as(Filename)
-        .all(params.jobId);
+        .all(req.params.jobId);
 
-      return (
-        <BaseHtml webroot={WEBROOT} title="ConvertX | Result">
+      return sendHtml(
+        reply,
+        <BaseHtml webroot={WEBROOT} title="ConvertX — Results">
           <>
             <Header
               webroot={WEBROOT}
@@ -188,49 +190,41 @@ export const results = new Elysia()
               loggedIn
               branding={BRANDING}
             />
-            <main
-              class={`
-                w-full flex-1 px-2
-                sm:px-4
-              `}
-            >
+            <main class="w-full flex-1 bg-subtle">
               <ResultsArticle job={job} files={files} outputPath={outputPath} />
             </main>
             <script src={`${WEBROOT}/results.js`} defer />
           </>
-        </BaseHtml>
+        </BaseHtml>,
       );
     },
-    { auth: true },
-  )
-  .post(
+  );
+
+  fastify.post<{ Params: { jobId: string } }>(
     "/progress/:jobId",
-    async ({ set, params, cookie: { job_id }, user }) => {
-      if (job_id?.value) {
-        // Clear the job_id cookie since we are viewing the results
-        job_id.remove();
+    { preHandler: [requireAuth] },
+    async (req, reply) => {
+      const user = req.authUser!;
+      if (req.cookies.job_id) {
+        reply.clearCookie("job_id", clearCookieOptions(req));
       }
 
       const job = db
         .query("SELECT * FROM jobs WHERE user_id = ? AND id = ?")
         .as(Jobs)
-        .get(user.id, params.jobId);
+        .get(user.id, req.params.jobId);
 
       if (!job) {
-        set.status = 404;
-        return {
-          message: "Job not found.",
-        };
+        return reply.status(404).send({ message: "Job not found." });
       }
 
-      const outputPath = `${user.id}/${params.jobId}/`;
-
+      const outputPath = `${user.id}/${req.params.jobId}/`;
       const files = db
         .query("SELECT * FROM file_names WHERE job_id = ?")
         .as(Filename)
-        .all(params.jobId);
+        .all(req.params.jobId);
 
-      return <ResultsArticle job={job} files={files} outputPath={outputPath} />;
+      return sendHtml(reply, <ResultsArticle job={job} files={files} outputPath={outputPath} />);
     },
-    { auth: true },
   );
+}

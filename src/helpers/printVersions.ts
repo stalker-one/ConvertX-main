@@ -223,5 +223,5 @@ if (process.env.NODE_ENV === "production") {
     }
   });
 
-  console.log(`Bun v${Bun.version}`);
+  console.log(`Node.js ${process.version}`);
 }

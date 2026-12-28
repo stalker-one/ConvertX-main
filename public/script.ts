@@ -1,9 +1,5 @@
-// Clientside application logic — migrated from script.js with full TypeScript types.
-// Uses @elysiajs/eden for type-safe API calls instead of raw fetch().
+// Clientside application logic for TinyWow-style tool hub and live converter workbench.
 
-import { edenFetch } from "@elysiajs/eden";
-
-import type { App } from "../src";
 import { findPresetTarget } from "../src/helpers/findPresetTarget";
 
 // ── State ──────────────────────────────────────────────────────────────────────
@@ -13,32 +9,137 @@ let pendingFiles = 0;
 let formatSelected = false;
 
 const urlParams = new URLSearchParams(window.location.search);
-const defaultTo = urlParams.get("to");
-const defaultConverter = urlParams.get("converter");
+let defaultTo = urlParams.get("to");
+let defaultConverter = urlParams.get("converter");
+let activeCategory = urlParams.get("category") ?? "all";
 
-// ── DOM refs (guarded by type assertions) ──────────────────────────────────────
+// ── DOM refs ───────────────────────────────────────────────────────────────────
 const webroot = document.querySelector<HTMLMetaElement>("meta[name='webroot']")!.content;
 const fileInput = document.querySelector<HTMLInputElement>('input[type="file"]')!;
 const dropZone = document.getElementById("dropzone") as HTMLDivElement;
 const convertButton = document.querySelector<HTMLInputElement>("input[type='submit']")!;
 const selectContainer = document.querySelector<HTMLDivElement>("form .select_container")!;
 const formConvert = document.querySelector<HTMLFormElement>(`form[action='${webroot}/convert']`)!;
+const workbenchTitle = document.getElementById("workbench-title");
+const workbenchSubtitle = document.getElementById("workbench-subtitle");
+const resetPresetBtn = document.getElementById("reset-preset-btn");
 
-// ── Typed Eden client ──────────────────────────────────────────────────────────
-// Created from the app type, not at runtime — elysia is stripped by `bun build -e elysia`.
-const api = edenFetch<App>(webroot);
+// ── Tool search & category filtering ───────────────────────────────────────────
+const toolSearch = document.getElementById("tool-search") as HTMLInputElement | null;
+const categoryTabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-category-tab]"));
+const toolCards = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-tool-card]"));
+const toolEmptyState = document.getElementById("tool-empty-state");
 
-// ── Route helpers (typed via @elysiajs/eden inference from App) ────────────────
+const applyToolFilters = (): void => {
+  const query = (toolSearch?.value ?? "").toLowerCase().trim();
+  let visibleCount = 0;
+
+  for (const tab of categoryTabs) {
+    const isActive = tab.dataset.categoryTab === activeCategory;
+    tab.setAttribute("aria-selected", String(isActive));
+    if (isActive) {
+      tab.className =
+        "category-tab shrink-0 cursor-pointer whitespace-nowrap rounded-md bg-card px-3 py-1.5 text-xs font-semibold text-ink shadow-xs transition-colors sm:text-sm";
+    } else {
+      tab.className =
+        "category-tab shrink-0 cursor-pointer whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink sm:text-sm";
+    }
+  }
+
+  for (const card of toolCards) {
+    const matchesCategory = activeCategory === "all" || card.dataset.category === activeCategory;
+    const matchesSearch = !query || (card.dataset.search ?? "").includes(query);
+    const show = matchesCategory && matchesSearch;
+    card.classList.toggle("hidden", !show);
+    if (show) visibleCount += 1;
+  }
+
+  if (toolEmptyState) {
+    toolEmptyState.classList.toggle("hidden", visibleCount > 0);
+  }
+};
+
+for (const tab of categoryTabs) {
+  tab.addEventListener("click", () => {
+    activeCategory = tab.dataset.categoryTab ?? "all";
+    applyToolFilters();
+  });
+}
+
+toolSearch?.addEventListener("input", () => {
+  applyToolFilters();
+});
+
+for (const card of toolCards) {
+  card.addEventListener("click", () => {
+    const from = card.dataset.from ?? "";
+    const to = card.dataset.to ?? "";
+    const converter = card.dataset.converter ?? "";
+    const title = card.dataset.title ?? "Convert files";
+
+    defaultTo = to;
+    defaultConverter = converter;
+
+    if (from) {
+      fileInput.setAttribute("accept", `.${from}`);
+    }
+    if (workbenchTitle) {
+      workbenchTitle.textContent = title;
+    }
+    if (workbenchSubtitle) {
+      workbenchSubtitle.textContent = `Drop your .${from.toUpperCase()} file below to convert it to .${to.toUpperCase()} using ${converter}.`;
+    }
+    resetPresetBtn?.classList.remove("hidden");
+
+    applyPresetTarget();
+    document.getElementById("workbench")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+
+resetPresetBtn?.addEventListener("click", () => {
+  defaultTo = null;
+  defaultConverter = null;
+  formatSelected = false;
+  if (fileNames.length === 0) {
+    fileInput.removeAttribute("accept");
+    fileType = null;
+  }
+  const convertToEl = document.querySelector<HTMLSelectElement>("select[name='convert_to']");
+  const convertToInputEl = document.querySelector<HTMLInputElement>(
+    "input[name='convert_to_search']",
+  );
+  if (convertToEl) convertToEl.value = "";
+  if (convertToInputEl) convertToInputEl.value = "";
+  convertButton.disabled = true;
+  if (workbenchTitle) workbenchTitle.textContent = "Convert files";
+  if (workbenchSubtitle) {
+    workbenchSubtitle.textContent =
+      "Drop one or more files below, choose a target format, and convert immediately.";
+  }
+  resetPresetBtn.classList.add("hidden");
+});
+
+applyToolFilters();
+
+// ── Route helpers ──────────────────────────────────────────────────────────────
 async function postConversions(body: { fileType: string; fileName: string }): Promise<string> {
-  const res = await api("/conversions", { method: "POST", body, headers: {} });
-  if (res.error) throw new Error(`POST /conversions failed: ${JSON.stringify(res.error)}`);
-  return res.data;
+  const res = await fetch(`${webroot}/conversions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`POST /conversions failed: ${res.status}`);
+  return res.text();
 }
 
 async function postDelete(body: { filename: string }): Promise<unknown> {
-  const res = await api("/delete", { method: "POST", body, headers: {} });
-  if (res.error) throw new Error(`POST /delete failed: ${JSON.stringify(res.error)}`);
-  return res.data;
+  const res = await fetch(`${webroot}/delete`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`POST /delete failed: ${res.status}`);
+  return res.json();
 }
 
 // ── Drag-and-drop ──────────────────────────────────────────────────────────────
@@ -56,14 +157,9 @@ const handleDrop = (e: DragEvent) => {
   dropZone.classList.remove("dragover");
 
   const files = e.dataTransfer?.files ?? new DataTransfer().files;
-
-  if (files.length === 0) {
-    console.warn("No files dropped — likely a URL or unsupported source.");
-    return;
-  }
+  if (files.length === 0) return;
 
   for (const file of Array.from(files)) {
-    console.log("Handling dropped file:", file.name);
     handleFile(file);
   }
 };
@@ -78,28 +174,27 @@ interface ExtendedFile extends File {
 function createFileRow(file: File): HTMLTableRowElement {
   const row = document.createElement("tr");
 
-  // Filename cell (text only, no HTML injection)
   const nameCell = document.createElement("td");
+  nameCell.className = "font-medium text-ink";
   nameCell.textContent = file.name;
 
-  // Progress cell
   const progressCell = document.createElement("td");
   const progress = document.createElement("progress");
   progress.setAttribute("max", "100");
   progress.className =
-    "inline-block h-2 appearance-none overflow-hidden rounded-full border-0 " +
-    "bg-neutral-700 bg-none text-accent-500 accent-accent-500";
+    "inline-block h-1.5 w-24 appearance-none overflow-hidden rounded-full bg-muted accent-brand";
   progressCell.appendChild(progress);
 
-  // Size cell
   const sizeCell = document.createElement("td");
+  sizeCell.className = "font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap";
   sizeCell.textContent = `${(file.size / 1024).toFixed(2)} kB`;
 
-  // Remove button cell
   const removeCell = document.createElement("td");
+  removeCell.className = "text-right";
   const removeBtn = document.createElement("button");
   removeBtn.type = "button";
-  removeBtn.className = "text-accent-500 hover:underline";
+  removeBtn.className =
+    "cursor-pointer text-xs font-medium text-rose-600 hover:underline dark:text-rose-400";
   removeBtn.textContent = "Remove";
   removeBtn.addEventListener("click", () => deleteRow(removeBtn));
   removeCell.appendChild(removeBtn);
@@ -114,7 +209,6 @@ function createFileRow(file: File): HTMLTableRowElement {
 
 function handleFile(file: File): void {
   const fileList = document.querySelector<HTMLTableElement>("#file-list")!;
-
   const row = createFileRow(file);
 
   if (!fileType) {
@@ -125,7 +219,6 @@ function handleFile(file: File): void {
 
     postConversions({ fileType: extension, fileName: file.name })
       .then((html) => {
-        // SECURE: server-rendered HTML fragment from trusted /conversions endpoint (no user input)
         selectContainer.innerHTML = html;
         updateSearchBar();
         applyPresetTarget();
@@ -156,10 +249,8 @@ const updateSearchBar = (): void => {
         if (target.dataset.target?.includes(search)) {
           matchingTargetsFound++;
           target.classList.remove("hidden");
-          target.classList.add("flex");
         } else {
           target.classList.add("hidden");
-          target.classList.remove("flex");
         }
       }
 
@@ -175,23 +266,23 @@ const updateSearchBar = (): void => {
 
   for (const groupElement of Array.from(convertToGroupElements)) {
     const groupName = groupElement.dataset.converter ?? "";
-
     const targets: HTMLElement[] = Array.from(
       groupElement.querySelectorAll<HTMLElement>(".target"),
     );
 
     for (const target of targets) {
-      // Keep focus in the search input so the popup does not close before the click lands.
       target.addEventListener("mousedown", (e: MouseEvent) => e.preventDefault());
       target.addEventListener("click", () => {
         if (target.dataset.value && convertToElement) {
           convertToElement.value = target.dataset.value;
         }
-        convertToInput.value = `${target.dataset.target ?? ""} using ${target.dataset.converter ?? ""}`;
+        convertToInput.value = `${(target.dataset.target ?? "").toUpperCase()} (${target.dataset.converter ?? ""})`;
         formatSelected = true;
         if (pendingFiles === 0 && fileNames.length > 0) {
           convertButton.disabled = false;
         }
+        convertToPopup.classList.add("hidden");
+        convertToPopup.classList.remove("flex");
         showMatching("");
       });
     }
@@ -204,18 +295,14 @@ const updateSearchBar = (): void => {
   });
 
   convertToInput.addEventListener("search", () => {
-    // when the user clears the search bar using the 'x' button
     convertButton.disabled = true;
     formatSelected = false;
   });
 
   convertToInput.addEventListener("blur", (e: FocusEvent) => {
-    // Keep the popup open even when clicking on a target button
-    // for a split second to allow the click to go through
     if ((e.relatedTarget as HTMLElement)?.classList?.contains("target")) {
       return;
     }
-
     convertToPopup.classList.add("hidden");
     convertToPopup.classList.remove("flex");
   });
@@ -226,7 +313,7 @@ const updateSearchBar = (): void => {
   });
 };
 
-// ── Pre-selection via ?to=<format>&converter=<name> ───────────────────────────
+// ── Pre-selection via tool card or ?to=<format>&converter=<name> ───────────────
 const applyPresetTarget = (): void => {
   const buttons = Array.from(document.querySelectorAll<HTMLElement>(".target")).map((el) => ({
     target: el.dataset.target ?? "",
@@ -243,7 +330,7 @@ const applyPresetTarget = (): void => {
   if (!convertToEl || !convertToInputEl) return;
 
   convertToEl.value = match.value;
-  convertToInputEl.value = `${match.target} using ${match.converter}`;
+  convertToInputEl.value = `${match.target.toUpperCase()} (${match.converter})`;
   formatSelected = true;
   if (pendingFiles === 0 && fileNames.length > 0) {
     convertButton.disabled = false;
@@ -259,19 +346,24 @@ fileInput.addEventListener("change", (e: Event) => {
   }
 });
 
-// ── Page title ─────────────────────────────────────────────────────────────────
+// ── Workbench heading ──────────────────────────────────────────────────────────
 const setTitle = (): void => {
-  const title = document.querySelector("h1");
-  if (!title) return;
-  title.textContent = `Convert ${fileType ? `.${fileType}` : ""}`;
+  if (!workbenchTitle) return;
+  if (defaultTo && fileType) {
+    workbenchTitle.textContent = `${fileType.toUpperCase()} to ${defaultTo.toUpperCase()}`;
+  } else {
+    workbenchTitle.textContent = fileType ? `Convert .${fileType.toUpperCase()}` : "Convert files";
+  }
 };
 
 // ── Row deletion ───────────────────────────────────────────────────────────────
 const resetIfNoFiles = (): void => {
   if (fileNames.length > 0) return;
   fileType = null;
-  formatSelected = false;
-  fileInput.removeAttribute("accept");
+  formatSelected = Boolean(defaultTo && defaultConverter);
+  if (!defaultTo) {
+    fileInput.removeAttribute("accept");
+  }
   convertButton.disabled = true;
   setTitle();
 };
@@ -281,17 +373,13 @@ const deleteRow = (target: HTMLElement): void => {
   const row = target.parentElement?.parentElement;
   row?.remove();
 
-  // remove from fileNames
   const index = fileNames.indexOf(filename);
   if (index !== -1) {
     fileNames.splice(index, 1);
   }
 
-  // reset fileInput
   fileInput.value = "";
-
   resetIfNoFiles();
-
   postDelete({ filename }).catch(console.log);
 };
 
@@ -302,10 +390,9 @@ const finishUpload = (): void => {
   if (formatSelected && fileNames.length > 0) {
     convertButton.disabled = false;
   }
-  convertButton.value = "Convert";
+  convertButton.value = "Convert Files";
 };
 
-// A file that never reached the server must not be submitted for conversion.
 const failUpload = (file: File): void => {
   const row = (file as ExtendedFile).htmlRow;
   row?.remove();
@@ -320,7 +407,7 @@ const failUpload = (file: File): void => {
 
 const uploadFile = (file: File): void => {
   convertButton.disabled = true;
-  convertButton.value = "Uploading...";
+  convertButton.value = "Uploading…";
   pendingFiles += 1;
 
   const formData = new FormData();
@@ -331,43 +418,30 @@ const uploadFile = (file: File): void => {
 
   xhr.onload = (): void => {
     if (xhr.status < 200 || xhr.status >= 300) {
-      console.log(`Upload failed with status ${xhr.status}`);
       failUpload(file);
       return;
     }
 
-    let data: { message?: string };
     try {
-      data = JSON.parse(xhr.responseText) as { message?: string };
+      JSON.parse(xhr.responseText);
     } catch {
-      console.warn("Failed to parse upload response:", xhr.responseText);
       failUpload(file);
       return;
     }
 
     finishUpload();
-
-    // Remove the progress bar when upload is done
     const progressbar = (file as ExtendedFile).htmlRow?.getElementsByTagName("progress");
     progressbar?.[0]?.parentElement?.remove();
-    console.log(data);
   };
 
   xhr.upload.onprogress = (e: ProgressEvent): void => {
-    const sent = e.loaded;
-    const total = e.total;
-    if (total > 0) {
-      console.log(`upload progress (${file.name}):`, (100 * sent) / total);
-    }
-
     const progressbar = (file as ExtendedFile).htmlRow?.getElementsByTagName("progress");
-    if (progressbar?.[0]) {
-      progressbar[0].value = total > 0 ? (100 * sent) / total : 0;
+    if (progressbar?.[0] && e.total > 0) {
+      progressbar[0].value = (100 * e.loaded) / e.total;
     }
   };
 
   xhr.onerror = (): void => {
-    console.log("Upload failed");
     failUpload(file);
   };
 
@@ -382,3 +456,7 @@ formConvert.addEventListener("submit", () => {
 
 // ── Init ───────────────────────────────────────────────────────────────────────
 updateSearchBar();
+if (defaultTo && defaultConverter) {
+  applyPresetTarget();
+  resetPresetBtn?.classList.remove("hidden");
+}

@@ -1,32 +1,24 @@
 // Results page logic — monitors conversion progress via polling.
 // Loaded as a <script> tag on the results page.
 
-import { edenFetch } from "@elysiajs/eden";
-
-import type { App } from "../src";
-
 const webroot = document.querySelector<HTMLMetaElement>("meta[name='webroot']")!.content;
 const jobId = window.location.pathname.split("/").pop();
 const main = document.querySelector("main")!;
-const api = edenFetch<App>(webroot);
 let progressElem = document.querySelector<HTMLProgressElement>("progress");
 
 // ── Progress polling ───────────────────────────────────────────────────────────
 function refreshData(): void {
-  // console.log("Refreshing data...", progressElem?.value, progressElem?.max);
   if (progressElem && progressElem.value !== progressElem.max) {
-    api("/progress/:jobId", {
+    fetch(`${webroot}/progress/${encodeURIComponent(jobId ?? "")}`, {
       method: "POST",
-      params: { jobId: jobId ?? "" },
-      headers: {},
-      body: {},
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({}),
     })
-      .then((res) => {
-        if (res.error || typeof res.data !== "string") {
+      .then(async (res) => {
+        if (!res.ok) {
           throw new Error(`POST /progress failed: ${res.status}`);
         }
-        // SECURE: server-rendered HTML fragment from trusted /progress endpoint (no user input)
-        main.innerHTML = res.data;
+        main.innerHTML = await res.text();
       })
       .catch((err) => console.log(err));
 

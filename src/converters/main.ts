@@ -1,8 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { Cookie } from "elysia";
-
 import db from "../db/db";
 import { MAX_CONVERT_PROCESS } from "../helpers/env";
 import {
@@ -183,7 +181,7 @@ export async function handleConvert(
   userOutputDir: string,
   convertTo: string,
   converterName: string,
-  jobId: Cookie<string | undefined>,
+  jobId: { value?: string | undefined },
 ) {
   const query = db.query(
     "INSERT INTO file_names (job_id, file_name, output_file_name, status) VALUES (?1, ?2, ?3, ?4)",

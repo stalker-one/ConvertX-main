@@ -1,43 +1,44 @@
-import { Elysia, t } from "elysia";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import type { FastifyInstance } from "fastify";
 import sanitize from "sanitize-filename";
 
 import db from "../db/db";
 import { WEBROOT } from "../helpers/env";
 import { uploadsDir } from "../helpers/paths";
-import { userService } from "./user";
+import { requireAuth } from "../services/user";
 
-export const upload = new Elysia().use(userService).post(
-  "/upload",
-  async ({ body, redirect, user, cookie: { jobId } }) => {
-    if (!jobId?.value) {
-      return redirect(`${WEBROOT}/`, 302);
+export async function uploadRoutes(fastify: FastifyInstance) {
+  fastify.post("/upload", { preHandler: [requireAuth] }, async (req, reply) => {
+    const user = req.authUser!;
+    const jobId = req.cookies.jobId;
+    if (!jobId) {
+      return reply.redirect(`${WEBROOT}/`, 302);
     }
 
-    const existingJob = await db
+    const existingJob = db
       .query("SELECT * FROM jobs WHERE id = ? AND user_id = ?")
-      .get(jobId.value, user.id);
+      .get(jobId, user.id);
 
     if (!existingJob) {
-      return redirect(`${WEBROOT}/`, 302);
+      return reply.redirect(`${WEBROOT}/`, 302);
     }
 
-    const userUploadsDir = `${uploadsDir}${user.id}/${jobId.value}/`;
+    const userUploadsDir = path.join(uploadsDir, user.id, jobId);
+    await mkdir(userUploadsDir, { recursive: true });
 
-    if (body?.file) {
-      if (Array.isArray(body.file)) {
-        for (const file of body.file) {
-          const santizedFileName = sanitize(file.name);
-          await Bun.write(`${userUploadsDir}${santizedFileName}`, file);
-        }
-      } else {
-        const santizedFileName = sanitize(body.file["name"]);
-        await Bun.write(`${userUploadsDir}${santizedFileName}`, body.file);
+    const parts = req.parts();
+    for await (const part of parts) {
+      if (part.type === "file") {
+        const sanitizedFileName = sanitize(part.filename || "upload");
+        const buffer = await part.toBuffer();
+        await writeFile(path.join(userUploadsDir, sanitizedFileName), buffer);
       }
     }
 
     return {
       message: "Files uploaded successfully.",
     };
-  },
-  { body: t.Object({ file: t.Files() }), auth: true },
-);
+  });
+}
