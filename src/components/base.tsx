@@ -91,6 +91,12 @@ export const BaseHtml = ({
               ></span>
             </button>
             <a
+              href={`${webroot}/#downloads`}
+              class="hover:text-ink transition-colors whitespace-nowrap"
+            >
+              Downloads
+            </a>
+            <a
               href="https://github.com/stalker-one/ConvertX-main/releases"
               target="_blank"
               rel="noopener noreferrer"

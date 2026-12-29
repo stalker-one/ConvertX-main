@@ -329,12 +329,34 @@ export async function rootRoutes(fastify: FastifyInstance) {
                 </div>
 
                 <div class="panel space-y-6">
+                  {/* Inline Upload Feedback Banner */}
+                  <div
+                    id="upload-feedback"
+                    role="alert"
+                    class="hidden items-start justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+                  >
+                    <span id="upload-feedback-text"></span>
+                    <button
+                      type="button"
+                      id="upload-feedback-close"
+                      class="shrink-0 cursor-pointer text-xs font-semibold underline"
+                    >
+                      Dismiss
+                    </button>
+                  </div>
+
                   {/* Uploaded Files List */}
-                  <div class="scrollbar-thin max-h-[45vh] overflow-y-auto">
-                    <table
-                      id="file-list"
-                      class="w-full table-auto text-left text-sm [&_td]:py-3 [&_td]:pr-3 [&_td]:first:max-w-[40vw] [&_td]:first:truncate [&_tr]:border-b [&_tr]:border-line"
-                    />
+                  <div id="file-list-wrapper" class="hidden overflow-hidden rounded-xl border border-line bg-canvas">
+                    <div class="flex items-center justify-between border-b border-line bg-subtle px-4 py-2 text-xs font-semibold text-ink-muted">
+                      <span>Selected files</span>
+                      <span id="file-list-count" class="tabular-nums">0 files</span>
+                    </div>
+                    <div class="scrollbar-thin max-h-[45vh] overflow-y-auto px-4">
+                      <table
+                        id="file-list"
+                        class="w-full table-auto text-left text-sm [&_td]:py-3 [&_td]:pr-3 [&_td]:first:max-w-[38vw] [&_td]:first:truncate [&_tr]:border-b [&_tr]:border-line [&_tr:last-child]:border-b-0"
+                      />
+                    </div>
                   </div>
 
                   {/* Dropzone */}
@@ -463,6 +485,148 @@ export async function rootRoutes(fastify: FastifyInstance) {
                   <p class="mt-1.5 text-sm leading-relaxed text-ink-secondary">
                     Preview results right away, grab individual files, or save everything as a TAR archive.
                   </p>
+                </div>
+              </div>
+            </section>
+
+            {/* Live Desktop & Mobile App Downloads (verified v1.1.0 GitHub Release assets) */}
+            <section id="downloads" class="border-t border-line bg-subtle py-12 sm:py-16">
+              <div class="mx-auto w-full max-w-6xl px-4 sm:px-6">
+                <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                  <div>
+                    <h2 class="text-2xl font-bold tracking-tight text-ink">
+                      Download ConvertX apps
+                    </h2>
+                    <p class="mt-1 text-sm text-ink-secondary">
+                      Official v1.1.0 desktop and mobile builds connected straight to this live server.
+                    </p>
+                  </div>
+                  <a
+                    href="https://github.com/stalker-one/ConvertX-main/releases/latest"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="text-xs font-semibold text-brand hover:text-brand-hover"
+                  >
+                    All releases &amp; checksums →
+                  </a>
+                </div>
+
+                <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                  {/* Windows */}
+                  <div class="panel flex flex-col justify-between gap-4 p-5">
+                    <div>
+                      <h3 class="text-base font-bold text-ink">Windows</h3>
+                      <p class="mt-1 text-xs leading-relaxed text-ink-secondary">
+                        Windows 10/11 (x64) desktop installer or run-anywhere portable app.
+                      </p>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                      <a
+                        href="https://github.com/stalker-one/ConvertX-main/releases/download/v1.1.0/convertx-v1.1.0-windows-setup.exe"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn-primary w-full justify-center py-2 text-xs"
+                      >
+                        Download Setup (.exe)
+                      </a>
+                      <a
+                        href="https://github.com/stalker-one/ConvertX-main/releases/download/v1.1.0/convertx-v1.1.0-windows-portable.exe"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn-secondary w-full justify-center py-2 text-xs"
+                      >
+                        Portable (.exe)
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Android */}
+                  <div class="panel flex flex-col justify-between gap-4 p-5">
+                    <div>
+                      <h3 class="text-base font-bold text-ink">Android</h3>
+                      <p class="mt-1 text-xs leading-relaxed text-ink-secondary">
+                        Installable APK with native file picker and download manager support.
+                      </p>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                      <a
+                        href="https://github.com/stalker-one/ConvertX-main/releases/download/v1.1.0/convertx-v1.1.0-android.apk"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn-primary w-full justify-center py-2 text-xs"
+                      >
+                        Download APK
+                      </a>
+                      <button
+                        type="button"
+                        data-pwa-install="true"
+                        class="hidden btn-secondary w-full justify-center py-2 text-xs"
+                      >
+                        Install Web App
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* iOS */}
+                  <div class="panel flex flex-col justify-between gap-4 p-5">
+                    <div>
+                      <h3 class="text-base font-bold text-ink">iPhone &amp; iPad</h3>
+                      <p class="mt-1 text-xs leading-relaxed text-ink-secondary">
+                        Full-screen iOS Home Screen profile with ConvertX app icon.
+                      </p>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                      <a
+                        href="https://github.com/stalker-one/ConvertX-main/releases/download/v1.1.0/convertx-v1.1.0-ios.mobileconfig"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn-primary w-full justify-center py-2 text-xs"
+                      >
+                        Download iOS Profile
+                      </a>
+                      <span class="text-center text-[11px] text-ink-muted">
+                        Open in Settings → Profile Downloaded
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Linux & Self-Host */}
+                  <div class="panel flex flex-col justify-between gap-4 p-5">
+                    <div>
+                      <h3 class="text-base font-bold text-ink">Linux &amp; Web</h3>
+                      <p class="mt-1 text-xs leading-relaxed text-ink-secondary">
+                        AppImage, Debian/Ubuntu package, and full self-hosted source bundle.
+                      </p>
+                    </div>
+                    <div class="flex flex-col gap-2">
+                      <a
+                        href="https://github.com/stalker-one/ConvertX-main/releases/download/v1.1.0/convertx-v1.1.0-linux-x86_64.AppImage"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="btn-primary w-full justify-center py-2 text-xs"
+                      >
+                        Linux (.AppImage)
+                      </a>
+                      <div class="grid grid-cols-2 gap-2">
+                        <a
+                          href="https://github.com/stalker-one/ConvertX-main/releases/download/v1.1.0/convertx-v1.1.0-linux-x86_64.deb"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="btn-secondary justify-center py-2 text-xs"
+                        >
+                          .deb
+                        </a>
+                        <a
+                          href="https://github.com/stalker-one/ConvertX-main/releases/download/v1.1.0/convertx-v1.1.0-web-desktop-mobile.zip"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="btn-secondary justify-center py-2 text-xs"
+                        >
+                          Web .zip
+                        </a>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
             </section>

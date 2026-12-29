@@ -1,4 +1,4 @@
-const CACHE_NAME = "convertx-v5";
+const CACHE_NAME = "convertx-v6";
 const PRECACHE_URLS = [
   "/generated.css",
   "/pwa.js",

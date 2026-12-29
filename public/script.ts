@@ -47,6 +47,36 @@ const toolGrid = document.getElementById("tool-grid");
 const toolEmptyState = document.getElementById("tool-empty-state");
 const toolCountLabel = document.getElementById("tool-count-label");
 const loadMoreBtn = document.getElementById("load-more-tools") as HTMLButtonElement | null;
+const fileListWrapper = document.getElementById("file-list-wrapper");
+const fileListCount = document.getElementById("file-list-count");
+const uploadFeedback = document.getElementById("upload-feedback");
+const uploadFeedbackText = document.getElementById("upload-feedback-text");
+const uploadFeedbackClose = document.getElementById("upload-feedback-close");
+
+const syncFileListVisibility = (): void => {
+  const count = fileNames.length;
+  if (fileListWrapper) {
+    fileListWrapper.classList.toggle("hidden", count === 0);
+  }
+  if (fileListCount) {
+    fileListCount.textContent = count === 1 ? "1 file" : `${count} files`;
+  }
+};
+
+const showUploadError = (message: string): void => {
+  if (!uploadFeedback || !uploadFeedbackText) return;
+  uploadFeedbackText.textContent = message;
+  uploadFeedback.classList.remove("hidden");
+  uploadFeedback.classList.add("flex");
+};
+
+const hideUploadError = (): void => {
+  if (!uploadFeedback) return;
+  uploadFeedback.classList.add("hidden");
+  uploadFeedback.classList.remove("flex");
+};
+
+uploadFeedbackClose?.addEventListener("click", hideUploadError);
 
 // ── Icon & accent lookup for dynamic cards ─────────────────────────────────────
 const CATEGORY_ACCENT: Record<string, string> = {
@@ -307,21 +337,27 @@ interface ExtendedFile extends File {
 
 function createFileRow(file: File): HTMLTableRowElement {
   const row = document.createElement("tr");
+  row.dataset.fileName = file.name;
 
   const nameCell = document.createElement("td");
   nameCell.className = "font-medium text-ink";
   nameCell.textContent = file.name;
 
   const progressCell = document.createElement("td");
+  progressCell.className = "whitespace-nowrap";
   const progress = document.createElement("progress");
   progress.setAttribute("max", "100");
+  progress.value = 0;
   progress.className =
     "inline-block h-1.5 w-24 appearance-none overflow-hidden rounded-full bg-muted accent-brand";
   progressCell.appendChild(progress);
 
   const sizeCell = document.createElement("td");
   sizeCell.className = "font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap";
-  sizeCell.textContent = `${(file.size / 1024).toFixed(2)} kB`;
+  sizeCell.textContent =
+    file.size >= 1024 * 1024
+      ? `${(file.size / (1024 * 1024)).toFixed(2)} MB`
+      : `${(file.size / 1024).toFixed(1)} kB`;
 
   const removeCell = document.createElement("td");
   removeCell.className = "text-right";
@@ -342,6 +378,7 @@ function createFileRow(file: File): HTMLTableRowElement {
 }
 
 function handleFile(file: File): void {
+  hideUploadError();
   const fileList = document.querySelector<HTMLTableElement>("#file-list")!;
   const row = createFileRow(file);
 
@@ -363,6 +400,7 @@ function handleFile(file: File): void {
   fileList.appendChild(row);
   (file as ExtendedFile).htmlRow = row;
   fileNames.push(file.name);
+  syncFileListVisibility();
   uploadFile(file);
 }
 
@@ -473,11 +511,13 @@ const applyPresetTarget = (): void => {
 
 // ── File input change ──────────────────────────────────────────────────────────
 fileInput.addEventListener("change", (e: Event) => {
-  const files = (e.target as HTMLInputElement).files;
-  if (!files) return;
+  const input = e.target as HTMLInputElement;
+  const files = input.files;
+  if (!files || files.length === 0) return;
   for (const file of Array.from(files)) {
     handleFile(file);
   }
+  input.value = "";
 });
 
 // ── Workbench heading ──────────────────────────────────────────────────────────
@@ -503,8 +543,8 @@ const resetIfNoFiles = (): void => {
 };
 
 const deleteRow = (target: HTMLElement): void => {
-  const filename = target.parentElement?.parentElement?.children?.[0]?.textContent ?? "";
-  const row = target.parentElement?.parentElement;
+  const row = target.closest("tr");
+  const filename = row?.dataset.fileName ?? row?.children?.[0]?.textContent ?? "";
   row?.remove();
 
   const index = fileNames.indexOf(filename);
@@ -513,13 +553,14 @@ const deleteRow = (target: HTMLElement): void => {
   }
 
   fileInput.value = "";
+  syncFileListVisibility();
   resetIfNoFiles();
   postDelete({ filename }).catch(console.log);
 };
 
 // ── File upload via XHR ───────────────────────────────────────────────────────
 const finishUpload = (): void => {
-  pendingFiles -= 1;
+  pendingFiles = Math.max(0, pendingFiles - 1);
   if (pendingFiles > 0) return;
   if (formatSelected && fileNames.length > 0) {
     convertButton.disabled = false;
@@ -527,16 +568,19 @@ const finishUpload = (): void => {
   convertButton.value = "Convert Files";
 };
 
-const failUpload = (file: File): void => {
+const failUpload = (file: File, reason: string): void => {
   const row = (file as ExtendedFile).htmlRow;
+  const currentName = row?.dataset.fileName ?? file.name;
   row?.remove();
-  const index = fileNames.indexOf(file.name);
+  const index = fileNames.indexOf(currentName);
   if (index !== -1) {
     fileNames.splice(index, 1);
   }
   fileInput.value = "";
+  syncFileListVisibility();
   finishUpload();
   resetIfNoFiles();
+  showUploadError(reason);
 };
 
 const uploadFile = (file: File): void => {
@@ -549,34 +593,62 @@ const uploadFile = (file: File): void => {
 
   const xhr = new XMLHttpRequest();
   xhr.open("POST", `${webroot}/upload`, true);
+  xhr.withCredentials = true;
 
   xhr.onload = (): void => {
-    if (xhr.status < 200 || xhr.status >= 300) {
-      failUpload(file);
+    let payload: { fileName?: string; error?: string; message?: string } | null = null;
+    try {
+      payload = JSON.parse(xhr.responseText) as { fileName?: string; error?: string; message?: string };
+    } catch {
+      payload = null;
+    }
+
+    if (xhr.status < 200 || xhr.status >= 300 || !payload || payload.error) {
+      const serverMsg =
+        payload?.error ||
+        (xhr.status === 413
+          ? `"${file.name}" is too large to upload (hosted limit is ~32 MB). Use the desktop app or compress the file.`
+          : `Could not upload "${file.name}" (status ${xhr.status}). Please refresh and try again.`);
+      failUpload(file, serverMsg);
       return;
     }
 
-    try {
-      JSON.parse(xhr.responseText);
-    } catch {
-      failUpload(file);
-      return;
+    const row = (file as ExtendedFile).htmlRow;
+    if (payload.fileName && payload.fileName !== file.name) {
+      const idx = fileNames.indexOf(file.name);
+      if (idx !== -1) fileNames[idx] = payload.fileName;
+      if (row) {
+        row.dataset.fileName = payload.fileName;
+        const nameCell = row.children[0];
+        if (nameCell) nameCell.textContent = payload.fileName;
+      }
+    }
+
+    const statusCell = row?.children[1];
+    if (statusCell) {
+      statusCell.innerHTML = "";
+      const badge = document.createElement("span");
+      badge.className =
+        "inline-flex items-center rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300";
+      badge.textContent = "Uploaded";
+      statusCell.appendChild(badge);
     }
 
     finishUpload();
-    const progressbar = (file as ExtendedFile).htmlRow?.getElementsByTagName("progress");
-    progressbar?.[0]?.parentElement?.remove();
   };
 
   xhr.upload.onprogress = (e: ProgressEvent): void => {
     const progressbar = (file as ExtendedFile).htmlRow?.getElementsByTagName("progress");
     if (progressbar?.[0] && e.total > 0) {
-      progressbar[0].value = (100 * e.loaded) / e.total;
+      progressbar[0].value = Math.round((100 * e.loaded) / e.total);
     }
   };
 
   xhr.onerror = (): void => {
-    failUpload(file);
+    failUpload(
+      file,
+      `Upload failed for "${file.name}". Check your internet connection or try a smaller file.`,
+    );
   };
 
   xhr.send(formData);

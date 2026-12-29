@@ -16,7 +16,22 @@ export const BRANDING = process.env.BRANDING ?? "ConvertX";
 
 export const WEBROOT = process.env.WEBROOT ?? "";
 
-export const LANGUAGE = process.env.LANGUAGE?.toLowerCase() || "en";
+function resolveLocale(raw?: string): string {
+  if (!raw) return "en-US";
+  const candidates = raw.split(":").map((part) => part.trim().split(".")[0]?.replace(/_/g, "-") ?? "");
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      const supported = Intl.DateTimeFormat.supportedLocalesOf([candidate]);
+      if (supported[0]) return supported[0];
+    } catch {
+      // try next candidate
+    }
+  }
+  return "en-US";
+}
+
+export const LANGUAGE = resolveLocale(process.env.LANGUAGE);
 
 export const MAX_CONVERT_PROCESS =
   process.env.MAX_CONVERT_PROCESS && Number(process.env.MAX_CONVERT_PROCESS) > 0
