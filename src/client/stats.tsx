@@ -117,6 +117,7 @@ function StatsDashboard() {
   const [range, setRange] = useState<RangeOption>("7");
   const [data, setData] = useState<StatsResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadStats = useCallback(
@@ -144,6 +145,37 @@ function StatsDashboard() {
   useEffect(() => {
     void loadStats(range);
   }, [loadStats, range]);
+
+  const handleExportCsv = useCallback(async () => {
+    setExporting(true);
+    setError(null);
+    try {
+      const res = await fetch(`${webroot}/api/stats/export?days=${range}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        throw new Error(`CSV export failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get("Content-Disposition") ?? "";
+      const match = /filename="([^"]+)"/.exec(disposition);
+      const fallbackName = `convertx-analytics-${range === "all" ? "all-time" : `${range}d`}.csv`;
+      const downloadName = match?.[1] ?? fallbackName;
+
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = downloadName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not export CSV");
+    } finally {
+      setExporting(false);
+    }
+  }, [range, webroot]);
 
   const axisColor = isDark ? "#94a3b8" : "#64748b";
   const gridColor = isDark ? "#1e293b" : "#e2e8f0";
@@ -206,6 +238,28 @@ function StatsDashboard() {
               );
             })}
           </div>
+          <button
+            type="button"
+            onClick={() => void handleExportCsv()}
+            className="btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs"
+            disabled={exporting || loading}
+          >
+            <svg
+              className="h-3.5 w-3.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              strokeWidth={2}
+              aria-hidden="true"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v1a2 2 0 002 2h12a2 2 0 002-2v-1"
+              />
+            </svg>
+            <span>{exporting ? "Exporting..." : "Export CSV"}</span>
+          </button>
           <button
             type="button"
             onClick={() => void loadStats(range)}

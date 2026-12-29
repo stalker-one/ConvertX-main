@@ -894,6 +894,17 @@ export async function convert(
     }
   }
 
+  const isVideoToGif = convertTo === "gif" && videoInputs.includes(fileType);
+  if (isVideoToGif) {
+    extraArgs.push(
+      "-an",
+      "-vf",
+      "fps=12,scale='min(720,iw)':-2:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3",
+      "-loop",
+      "0",
+    );
+  }
+
   // Parse FFMPEG_ARGS environment variable into array
   const ffmpegArgs = process.env.FFMPEG_ARGS
     ? process.env.FFMPEG_ARGS.split(/\s+/)
@@ -906,27 +917,50 @@ export async function convert(
         .map((arg) => arg.trim())
     : [];
 
-  return new Promise((resolve, reject) => {
-    execFile(
-      "ffmpeg",
-      [...ffmpegArgs, "-i", filePath, ...ffmpegOutputArgs, ...extraArgs, targetPath],
-      { maxBuffer: FFMPEG_MAX_BUFFER },
-      (error, stdout, stderr) => {
-        if (error) {
-          reject(error);
-          return;
-        }
+  const runFfmpeg = (args: string[]): Promise<string> =>
+    new Promise((resolve, reject) => {
+      execFile(
+        "ffmpeg",
+        args,
+        { maxBuffer: FFMPEG_MAX_BUFFER },
+        (error, stdout, stderr) => {
+          if (error) {
+            if (stderr) console.error(`ffmpeg stderr: ${stderr}`);
+            reject(error);
+            return;
+          }
 
-        if (stdout) {
-          console.log(`stdout: ${stdout}`);
-        }
+          if (stdout) {
+            console.log(`stdout: ${stdout}`);
+          }
 
-        if (stderr) {
-          console.error(`stderr: ${stderr}`);
-        }
+          if (stderr) {
+            console.error(`stderr: ${stderr}`);
+          }
 
-        resolve(message);
-      },
-    );
-  });
+          resolve(message);
+        },
+      );
+    });
+
+  const primaryArgs = ["-y", ...ffmpegArgs, "-i", filePath, ...ffmpegOutputArgs, ...extraArgs, targetPath];
+  try {
+    return await runFfmpeg(primaryArgs);
+  } catch (err) {
+    if (!isVideoToGif) throw err;
+    // Fallback for unusual streams/codecs where palettegen fails
+    const fallbackArgs = [
+      "-y",
+      ...ffmpegArgs,
+      "-i",
+      filePath,
+      "-an",
+      "-vf",
+      "fps=10,scale='min(480,iw)':-2",
+      "-loop",
+      "0",
+      targetPath,
+    ];
+    return await runFfmpeg(fallbackArgs);
+  }
 }
