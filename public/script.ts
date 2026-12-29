@@ -345,12 +345,19 @@ function createFileRow(file: File): HTMLTableRowElement {
 
   const progressCell = document.createElement("td");
   progressCell.className = "whitespace-nowrap";
+  const progressWrap = document.createElement("div");
+  progressWrap.className = "inline-flex items-center gap-2";
   const progress = document.createElement("progress");
   progress.setAttribute("max", "100");
   progress.value = 0;
   progress.className =
     "inline-block h-1.5 w-24 appearance-none overflow-hidden rounded-full bg-muted accent-brand";
-  progressCell.appendChild(progress);
+  const pct = document.createElement("span");
+  pct.className = "upload-pct text-xs text-ink-muted tabular-nums";
+  pct.textContent = "0%";
+  progressWrap.appendChild(progress);
+  progressWrap.appendChild(pct);
+  progressCell.appendChild(progressWrap);
 
   const sizeCell = document.createElement("td");
   sizeCell.className = "font-mono text-xs text-ink-muted tabular-nums whitespace-nowrap";
@@ -545,6 +552,15 @@ const resetIfNoFiles = (): void => {
 const deleteRow = (target: HTMLElement): void => {
   const row = target.closest("tr");
   const filename = row?.dataset.fileName ?? row?.children?.[0]?.textContent ?? "";
+  if (row) {
+    const active = activeUploads.get(row);
+    if (active) {
+      active.cancelled = true;
+      active.xhr?.abort();
+      activeUploads.delete(row);
+      finishUpload();
+    }
+  }
   row?.remove();
 
   const index = fileNames.indexOf(filename);
@@ -558,7 +574,25 @@ const deleteRow = (target: HTMLElement): void => {
   postDelete({ filename }).catch(console.log);
 };
 
-// ── File upload via XHR ───────────────────────────────────────────────────────
+// ── Chunked file upload via XHR (bypasses hosted 32 MB per-request limit) ─────
+const CHUNK_SIZE = 4 * 1024 * 1024; // 4 MB per request
+const MAX_CHUNK_RETRIES = 3;
+
+interface UploadResponse {
+  jobId?: string;
+  fileName?: string;
+  complete?: boolean;
+  error?: string;
+  message?: string;
+}
+
+interface ActiveUploadState {
+  cancelled: boolean;
+  xhr: XMLHttpRequest | null;
+}
+
+const activeUploads = new WeakMap<HTMLTableRowElement, ActiveUploadState>();
+
 const finishUpload = (): void => {
   pendingFiles = Math.max(0, pendingFiles - 1);
   if (pendingFiles > 0) return;
@@ -570,6 +604,9 @@ const finishUpload = (): void => {
 
 const failUpload = (file: File, reason: string): void => {
   const row = (file as ExtendedFile).htmlRow;
+  if (row) {
+    activeUploads.delete(row);
+  }
   const currentName = row?.dataset.fileName ?? file.name;
   row?.remove();
   const index = fileNames.indexOf(currentName);
@@ -583,46 +620,159 @@ const failUpload = (file: File, reason: string): void => {
   showUploadError(reason);
 };
 
+const updateRowProgress = (row: HTMLTableRowElement | undefined, pct: number, label?: string): void => {
+  if (!row) return;
+  const clamped = Math.max(0, Math.min(100, pct));
+  const progressbar = row.getElementsByTagName("progress")[0];
+  if (progressbar) progressbar.value = clamped;
+  const pctEl = row.querySelector<HTMLSpanElement>(".upload-pct");
+  if (pctEl) pctEl.textContent = label ?? `${clamped}%`;
+};
+
+const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+const sendChunk = (
+  formData: FormData,
+  state: ActiveUploadState,
+  onProgress: (loaded: number, total: number) => void,
+): Promise<{ status: number; payload: UploadResponse | null; networkError: boolean; aborted: boolean }> =>
+  new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    state.xhr = xhr;
+    xhr.open("POST", `${webroot}/upload`, true);
+    xhr.withCredentials = true;
+
+    xhr.upload.onprogress = (e: ProgressEvent): void => {
+      if (e.lengthComputable && e.total > 0) {
+        onProgress(e.loaded, e.total);
+      }
+    };
+
+    xhr.onload = (): void => {
+      if (state.xhr === xhr) state.xhr = null;
+      let payload: UploadResponse | null = null;
+      try {
+        payload = JSON.parse(xhr.responseText) as UploadResponse;
+      } catch {
+        payload = null;
+      }
+      resolve({ status: xhr.status, payload, networkError: false, aborted: false });
+    };
+
+    xhr.onerror = (): void => {
+      if (state.xhr === xhr) state.xhr = null;
+      resolve({ status: xhr.status, payload: null, networkError: true, aborted: false });
+    };
+
+    xhr.onabort = (): void => {
+      if (state.xhr === xhr) state.xhr = null;
+      resolve({ status: 0, payload: null, networkError: false, aborted: true });
+    };
+
+    xhr.send(formData);
+  });
+
+const isRetryableStatus = (status: number): boolean =>
+  status === 0 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+
 const uploadFile = (file: File): void => {
   convertButton.disabled = true;
   convertButton.value = "Uploading…";
   pendingFiles += 1;
 
-  const formData = new FormData();
-  formData.append("file", file, file.name);
+  const row = (file as ExtendedFile).htmlRow;
+  const state: ActiveUploadState = { cancelled: false, xhr: null };
+  if (row) activeUploads.set(row, state);
 
-  const xhr = new XMLHttpRequest();
-  xhr.open("POST", `${webroot}/upload`, true);
-  xhr.withCredentials = true;
+  void (async () => {
+    const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
+    let serverFileName = file.name;
+    let activeJobId: string | null = null;
 
-  xhr.onload = (): void => {
-    let payload: { fileName?: string; error?: string; message?: string } | null = null;
-    try {
-      payload = JSON.parse(xhr.responseText) as { fileName?: string; error?: string; message?: string };
-    } catch {
-      payload = null;
-    }
+    for (let chunkIndex = 0; chunkIndex < totalChunks; chunkIndex++) {
+      if (state.cancelled) return;
 
-    if (xhr.status < 200 || xhr.status >= 300 || !payload || payload.error) {
-      const serverMsg =
-        payload?.error ||
-        (xhr.status === 413
-          ? `"${file.name}" is too large to upload (hosted limit is ~32 MB). Use the desktop app or compress the file.`
-          : `Could not upload "${file.name}" (status ${xhr.status}). Please refresh and try again.`);
-      failUpload(file, serverMsg);
-      return;
-    }
+      const start = chunkIndex * CHUNK_SIZE;
+      const end = Math.min(file.size, start + CHUNK_SIZE);
+      const chunkBlob = file.slice(start, end);
+      const chunkBytes = end - start;
 
-    const row = (file as ExtendedFile).htmlRow;
-    if (payload.fileName && payload.fileName !== file.name) {
-      const idx = fileNames.indexOf(file.name);
-      if (idx !== -1) fileNames[idx] = payload.fileName;
-      if (row) {
-        row.dataset.fileName = payload.fileName;
-        const nameCell = row.children[0];
-        if (nameCell) nameCell.textContent = payload.fileName;
+      let succeeded = false;
+      let lastStatus = 0;
+      let lastPayload: UploadResponse | null = null;
+
+      for (let attempt = 1; attempt <= MAX_CHUNK_RETRIES; attempt++) {
+        if (state.cancelled) return;
+
+        const formData = new FormData();
+        // Append metadata fields before the file blob for fast streaming on the server
+        formData.append("fileName", serverFileName);
+        formData.append("chunkIndex", String(chunkIndex));
+        formData.append("totalChunks", String(totalChunks));
+        formData.append("offset", String(start));
+        if (activeJobId) {
+          formData.append("jobId", activeJobId);
+        }
+        formData.append("file", chunkBlob, serverFileName);
+
+        const result = await sendChunk(formData, state, (loaded, total) => {
+          if (state.cancelled) return;
+          const chunkRatio = total > 0 ? loaded / total : 0;
+          const uploadedBytes = Math.min(file.size, start + Math.round(chunkRatio * chunkBytes));
+          const overallPct = file.size > 0 ? Math.round((100 * uploadedBytes) / file.size) : 100;
+          updateRowProgress(row, overallPct);
+        });
+
+        if (result.aborted || state.cancelled) return;
+
+        lastStatus = result.status;
+        lastPayload = result.payload;
+
+        if (result.status >= 200 && result.status < 300 && result.payload && !result.payload.error) {
+          if (result.payload.jobId) {
+            activeJobId = result.payload.jobId;
+          }
+          if (result.payload.fileName && result.payload.fileName !== serverFileName) {
+            const idx = fileNames.indexOf(serverFileName);
+            if (idx !== -1) fileNames[idx] = result.payload.fileName;
+            serverFileName = result.payload.fileName;
+            if (row) {
+              row.dataset.fileName = serverFileName;
+              const nameCell = row.children[0];
+              if (nameCell) nameCell.textContent = serverFileName;
+            }
+          }
+          succeeded = true;
+          break;
+        }
+
+        const shouldRetry =
+          (result.networkError || isRetryableStatus(result.status)) && attempt < MAX_CHUNK_RETRIES;
+        if (!shouldRetry) break;
+
+        const basePct = file.size > 0 ? Math.round((100 * start) / file.size) : 0;
+        updateRowProgress(row, basePct, `Retrying ${attempt}/${MAX_CHUNK_RETRIES}…`);
+        await wait(400 * attempt);
       }
+
+      if (!succeeded) {
+        const serverMsg =
+          lastPayload?.error ||
+          (lastStatus === 413
+            ? `An upload chunk for "${file.name}" was rejected as too large. Please refresh and try again.`
+            : lastStatus === 0
+              ? `Upload interrupted for "${file.name}". Check your internet connection and try again.`
+              : `Could not upload "${file.name}" (status ${lastStatus}). Please try again.`);
+        failUpload(file, serverMsg);
+        return;
+      }
+
+      const donePct = file.size > 0 ? Math.round((100 * end) / file.size) : 100;
+      updateRowProgress(row, donePct);
     }
+
+    if (state.cancelled) return;
+    if (row) activeUploads.delete(row);
 
     const statusCell = row?.children[1];
     if (statusCell) {
@@ -635,23 +785,7 @@ const uploadFile = (file: File): void => {
     }
 
     finishUpload();
-  };
-
-  xhr.upload.onprogress = (e: ProgressEvent): void => {
-    const progressbar = (file as ExtendedFile).htmlRow?.getElementsByTagName("progress");
-    if (progressbar?.[0] && e.total > 0) {
-      progressbar[0].value = Math.round((100 * e.loaded) / e.total);
-    }
-  };
-
-  xhr.onerror = (): void => {
-    failUpload(
-      file,
-      `Upload failed for "${file.name}". Check your internet connection or try a smaller file.`,
-    );
-  };
-
-  xhr.send(formData);
+  })();
 };
 
 // ── Form submission ────────────────────────────────────────────────────────────
