@@ -1,0 +1,101 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile synced from Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the owner.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown on the account page.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "emailVerified": {
+          "type": "boolean",
+          "description": "Whether the owner email is verified."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "emailVerified", "createdAt", "updatedAt"]
+    },
+    "ConversionPreset": {
+      "title": "ConversionPreset",
+      "description": "User-saved file conversion preset synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the preset owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Short human-readable preset name.",
+          "minLength": 1,
+          "maxLength": 48
+        },
+        "fromFormat": {
+          "type": "string",
+          "description": "Optional source file extension.",
+          "minLength": 0,
+          "maxLength": 12,
+          "pattern": "^[a-z0-9]*$"
+        },
+        "toFormat": {
+          "type": "string",
+          "description": "Target output file extension.",
+          "minLength": 1,
+          "maxLength": 12,
+          "pattern": "^[a-z0-9]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated."
+        }
+      },
+      "required": ["ownerId", "name", "fromFormat", "toFormat", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only verified user profile records."
+    },
+    "/users/{userId}/presets/{presetId}": {
+      "schema": { "$ref": "#/entities/ConversionPreset" },
+      "description": "Owner-only saved conversion presets."
+    }
+  }
+}

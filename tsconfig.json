@@ -25,6 +25,6 @@
     "resolveJsonModule": true,
     "esModuleInterop": true
   },
-  "include": ["src", "public", "package.json"],
+  "include": ["src", "public", "package.json", "firebase-applet-config.json"],
   "exclude": ["dist", "node_modules"]
 }

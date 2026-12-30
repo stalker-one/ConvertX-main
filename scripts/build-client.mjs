@@ -25,4 +25,17 @@ await build({
   outfile: "public/stats.js",
 });
 
+await build({
+  entryPoints: ["src/client/firebaseAuth.ts"],
+  bundle: true,
+  format: "iife",
+  platform: "browser",
+  target: ["es2020"],
+  minify: true,
+  define: {
+    "process.env.NODE_ENV": '"production"',
+  },
+  outfile: "public/firebaseAuth.js",
+});
+
 console.log("Client scripts built.");

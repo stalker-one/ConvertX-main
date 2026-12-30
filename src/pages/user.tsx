@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+
 import bcrypt from "bcryptjs";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 
@@ -22,6 +24,7 @@ import {
   RateLimitError,
   verifySubmittedCode,
 } from "../services/emailOtp";
+import { verifyFirebaseIdToken } from "../services/firebaseVerify";
 import { requireAuth, sendHtml, verifyAuthToken } from "../services/user";
 
 export let FIRST_RUN = db.query("SELECT * FROM users").get() === null || false;
@@ -102,7 +105,52 @@ function SuccessBanner({ message }: { message: string }) {
 function MailSetupNotice() {
   if (isEmailConfigured()) return null;
   return (
-    <InfoBanner message="Email verification delivery isn't configured on this server yet. An administrator needs to set RESEND_API_KEY or SMTP environment variables (SMTP_HOST, SMTP_USER, SMTP_PASS, MAIL_FROM) so 6-digit verification codes can be delivered." />
+    <InfoBanner message="Use Continue with Google above for instant verified access — no secrets needed. To also send 6-digit email verification codes for password sign-in, set RESEND_API_KEY or SMTP variables in environment secrets." />
+  );
+}
+
+function GoogleSignInBlock({ label = "Continue with Google" }: { label?: string }) {
+  return (
+    <div class="space-y-3">
+      <div
+        id="firebase-auth-error"
+        class="hidden rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-700 dark:text-rose-200"
+        role="alert"
+      />
+      <button
+        type="button"
+        data-firebase-google-login="true"
+        data-default-label={label}
+        class="flex h-11 w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-line bg-canvas px-4 text-sm font-semibold text-ink shadow-sm transition-colors hover:border-line-strong hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        <svg class="h-4.5 w-4.5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="#4285F4"
+            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+          />
+          <path
+            fill="#34A853"
+            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+          />
+          <path
+            fill="#FBBC05"
+            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+          />
+          <path
+            fill="#EA4335"
+            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+          />
+        </svg>
+        <span>{label}</span>
+      </button>
+      <div class="relative flex items-center py-1">
+        <div class="grow border-t border-line" />
+        <span class="mx-3 shrink-0 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+          or use email &amp; password
+        </span>
+        <div class="grow border-t border-line" />
+      </div>
+    </div>
   );
 }
 
@@ -182,56 +230,59 @@ function LoginPage({ error, info, email = "" }: { error?: string; info?: string;
           isRegisteredUser={false}
         />
         <AuthShell
-          badge="2-Step Email Sign In"
+          badge="Verified Account Sign In"
           title="Welcome"
           accent="back"
-          subtitle="Enter your email and password. We'll send a 6-digit verification code to your inbox to finish signing in."
+          subtitle="Sign in with Google for instant verified access, or use your email and password with a verification code."
         >
-          <form method="post" class="flex flex-col gap-4">
-            <MailSetupNotice />
-            {info ? <InfoBanner message={info} /> : null}
-            {error ? <ErrorBanner message={error} /> : null}
-            <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
-              Email
-              <input
-                type="email"
-                name="email"
-                class="input-field h-11"
-                placeholder="you@example.com"
-                autocomplete="email"
-                value={email}
-                autofocus
-                required
-              />
-            </label>
-            <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
-              Password
-              <input
-                type="password"
-                name="password"
-                class="input-field h-11"
-                placeholder="Enter your password"
-                autocomplete="current-password"
-                required
-              />
-            </label>
-            <button type="submit" class="btn-primary mt-1 h-11 w-full">
-              Continue with verification code
-            </button>
-            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs text-ink-secondary">
-              {ACCOUNT_REGISTRATION ? (
-                <a href={`${WEBROOT}/register`} class="font-semibold text-cyan-accent hover:underline">
-                  Create account
+          <div class="flex flex-col gap-4">
+            <GoogleSignInBlock label="Continue with Google" />
+            <form method="post" class="flex flex-col gap-4">
+              <MailSetupNotice />
+              {info ? <InfoBanner message={info} /> : null}
+              {error ? <ErrorBanner message={error} /> : null}
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                Email
+                <input
+                  type="email"
+                  name="email"
+                  class="input-field h-11"
+                  placeholder="you@example.com"
+                  autocomplete="email"
+                  value={email}
+                  required
+                />
+              </label>
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                Password
+                <input
+                  type="password"
+                  name="password"
+                  class="input-field h-11"
+                  placeholder="Enter your password"
+                  autocomplete="current-password"
+                  required
+                />
+              </label>
+              <button type="submit" class="btn-primary mt-1 h-11 w-full">
+                Continue with verification code
+              </button>
+              <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs text-ink-secondary">
+                {ACCOUNT_REGISTRATION ? (
+                  <a href={`${WEBROOT}/register`} class="font-semibold text-cyan-accent hover:underline">
+                    Create account
+                  </a>
+                ) : (
+                  <span />
+                )}
+                <a href={`${WEBROOT}/`} class="hover:text-ink hover:underline">
+                  Back to converter →
                 </a>
-              ) : (
-                <span />
-              )}
-              <a href={`${WEBROOT}/`} class="hover:text-ink hover:underline">
-                Back to converter →
-              </a>
-            </div>
-          </form>
+              </div>
+            </form>
+          </div>
         </AuthShell>
+        <script src={`${WEBROOT}/firebaseAuth.js`} defer />
       </>
     </BaseHtml>
   );
@@ -250,52 +301,55 @@ function RegisterPage({ error, email = "" }: { error?: string; email?: string })
           isRegisteredUser={false}
         />
         <AuthShell
-          badge="Email Verification Signup"
+          badge="Create Verified Account"
           title="Join"
           accent="ConvertX"
-          subtitle="Create an account and verify your email with a 6-digit code sent straight to your inbox."
+          subtitle="Sign up instantly with your Google account, or create an account with email verification."
         >
-          <form method="post" class="flex flex-col gap-4">
-            <MailSetupNotice />
-            {error ? <ErrorBanner message={error} /> : null}
-            <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
-              Email
-              <input
-                type="email"
-                name="email"
-                class="input-field h-11"
-                placeholder="you@example.com"
-                autocomplete="email"
-                value={email}
-                autofocus
-                required
-              />
-            </label>
-            <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
-              Password
-              <input
-                type="password"
-                name="password"
-                class="input-field h-11"
-                placeholder="At least 6 characters"
-                autocomplete="new-password"
-                minlength={6}
-                required
-              />
-            </label>
-            <button type="submit" class="btn-primary mt-1 h-11 w-full">
-              Create account &amp; send code
-            </button>
-            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs text-ink-secondary">
-              <a href={`${WEBROOT}/login`} class="font-semibold text-cyan-accent hover:underline">
-                Already have an account?
-              </a>
-              <a href={`${WEBROOT}/`} class="hover:text-ink hover:underline">
-                Back to converter →
-              </a>
-            </div>
-          </form>
+          <div class="flex flex-col gap-4">
+            <GoogleSignInBlock label="Sign up with Google" />
+            <form method="post" class="flex flex-col gap-4">
+              <MailSetupNotice />
+              {error ? <ErrorBanner message={error} /> : null}
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                Email
+                <input
+                  type="email"
+                  name="email"
+                  class="input-field h-11"
+                  placeholder="you@example.com"
+                  autocomplete="email"
+                  value={email}
+                  required
+                />
+              </label>
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                Password
+                <input
+                  type="password"
+                  name="password"
+                  class="input-field h-11"
+                  placeholder="At least 6 characters"
+                  autocomplete="new-password"
+                  minlength={6}
+                  required
+                />
+              </label>
+              <button type="submit" class="btn-primary mt-1 h-11 w-full">
+                Create account &amp; send code
+              </button>
+              <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs text-ink-secondary">
+                <a href={`${WEBROOT}/login`} class="font-semibold text-cyan-accent hover:underline">
+                  Already have an account?
+                </a>
+                <a href={`${WEBROOT}/`} class="hover:text-ink hover:underline">
+                  Back to converter →
+                </a>
+              </div>
+            </form>
+          </div>
         </AuthShell>
+        <script src={`${WEBROOT}/firebaseAuth.js`} defer />
       </>
     </BaseHtml>
   );
@@ -477,6 +531,7 @@ function AccountPage({
               </a>
               <a
                 href={`${WEBROOT}/logoff`}
+                data-firebase-signout="true"
                 class="font-semibold text-rose-600 hover:underline dark:text-rose-400"
               >
                 Sign out
@@ -484,12 +539,57 @@ function AccountPage({
             </div>
           </form>
         </AuthShell>
+        <script src={`${WEBROOT}/firebaseAuth.js`} defer />
       </>
     </BaseHtml>
   );
 }
 
 export async function userRoutes(fastify: FastifyInstance) {
+  fastify.post<{ Body: { idToken?: string } }>("/api/auth/firebase", async (req, reply) => {
+    const requestedWith = req.headers["x-requested-with"];
+    if (requestedWith !== "ConvertX") {
+      return reply.status(403).send({ ok: false, error: "Invalid request origin." });
+    }
+
+    const idToken = typeof req.body?.idToken === "string" ? req.body.idToken.trim() : "";
+    if (!idToken) {
+      return reply.status(400).send({ ok: false, error: "Missing Google sign-in token." });
+    }
+
+    let fbUser;
+    try {
+      fbUser = await verifyFirebaseIdToken(idToken);
+    } catch {
+      return reply.status(401).send({ ok: false, error: "Google sign-in token could not be verified." });
+    }
+
+    if (!fbUser.emailVerified) {
+      return reply.status(403).send({ ok: false, error: "Please verify your Google email address first." });
+    }
+
+    let user = db.query("SELECT * FROM users WHERE email = ?").as(User).get(fbUser.email);
+    if (!user) {
+      const randomPassword = await bcrypt.hash(crypto.randomBytes(32).toString("hex"), 10);
+      db.query("INSERT INTO users (email, password) VALUES (?, ?)").run(fbUser.email, randomPassword);
+      user = db.query("SELECT * FROM users WHERE email = ?").as(User).get(fbUser.email);
+    }
+
+    if (!user) {
+      return reply.status(500).send({ ok: false, error: "Could not initialize user session." });
+    }
+
+    setUserEmailVerified(user.id, true);
+    if (FIRST_RUN) {
+      FIRST_RUN = false;
+    }
+
+    reply.clearCookie(PENDING_COOKIE_NAME, clearCookieOptions(req));
+    const accessToken = fastify.jwt.sign({ id: String(user.id) }, { expiresIn: "7d" });
+    reply.setCookie("auth", accessToken, getCookieOptions(req, 60 * 60 * 24 * 7));
+    return reply.send({ ok: true, redirect: `${WEBROOT}/` });
+  });
+
   fastify.get("/setup", async (_req, reply) => {
     if (!FIRST_RUN) {
       return reply.redirect(`${WEBROOT}/login`, 302);
@@ -498,43 +598,48 @@ export async function userRoutes(fastify: FastifyInstance) {
     return sendHtml(
       reply,
       <BaseHtml title="ConvertX — Setup" webroot={WEBROOT}>
-        <AuthShell
-          badge="First Run Setup"
-          title="Welcome to"
-          accent="ConvertX"
-          subtitle="Create your administrator account and confirm your email address with a 6-digit verification code."
-        >
-          <form method="post" action={`${WEBROOT}/register`} class="flex flex-col gap-4">
-            <MailSetupNotice />
-            <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
-              Email
-              <input
-                type="email"
-                name="email"
-                class="input-field h-11"
-                placeholder="admin@example.com"
-                autocomplete="email"
-                autofocus
-                required
-              />
-            </label>
-            <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
-              Password
-              <input
-                type="password"
-                name="password"
-                class="input-field h-11"
-                placeholder="At least 6 characters"
-                autocomplete="new-password"
-                minlength={6}
-                required
-              />
-            </label>
-            <button type="submit" class="btn-primary mt-1 h-11 w-full">
-              Create account &amp; send code
-            </button>
-          </form>
-        </AuthShell>
+        <>
+          <AuthShell
+            badge="First Run Setup"
+            title="Welcome to"
+            accent="ConvertX"
+            subtitle="Sign in with Google or create your administrator account below."
+          >
+            <div class="flex flex-col gap-4">
+              <GoogleSignInBlock label="Continue with Google" />
+              <form method="post" action={`${WEBROOT}/register`} class="flex flex-col gap-4">
+                <MailSetupNotice />
+                <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                  Email
+                  <input
+                    type="email"
+                    name="email"
+                    class="input-field h-11"
+                    placeholder="admin@example.com"
+                    autocomplete="email"
+                    required
+                  />
+                </label>
+                <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                  Password
+                  <input
+                    type="password"
+                    name="password"
+                    class="input-field h-11"
+                    placeholder="At least 6 characters"
+                    autocomplete="new-password"
+                    minlength={6}
+                    required
+                  />
+                </label>
+                <button type="submit" class="btn-primary mt-1 h-11 w-full">
+                  Create account &amp; send code
+                </button>
+              </form>
+            </div>
+          </AuthShell>
+          <script src={`${WEBROOT}/firebaseAuth.js`} defer />
+        </>
       </BaseHtml>,
     );
   });
