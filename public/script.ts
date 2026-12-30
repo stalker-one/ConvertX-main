@@ -51,9 +51,45 @@ const toolCountLabel = document.getElementById("tool-count-label");
 const loadMoreBtn = document.getElementById("load-more-tools") as HTMLButtonElement | null;
 const fileListWrapper = document.getElementById("file-list-wrapper");
 const fileListCount = document.getElementById("file-list-count");
+const fileListReorderHint = document.getElementById("file-list-reorder-hint");
+const fileListLive = document.getElementById("file-list-live");
 const uploadFeedback = document.getElementById("upload-feedback");
 const uploadFeedbackText = document.getElementById("upload-feedback-text");
 const uploadFeedbackClose = document.getElementById("upload-feedback-close");
+
+let draggedQueueRow: HTMLTableRowElement | null = null;
+let pointerDragRow: HTMLTableRowElement | null = null;
+let pointerDropTarget: { row: HTMLTableRowElement; before: boolean } | null = null;
+
+const getFileListEl = (): HTMLTableElement | null =>
+  document.querySelector<HTMLTableElement>("#file-list");
+
+const syncQueueOrder = (): void => {
+  const table = getFileListEl();
+  if (!table) return;
+  const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>("tr[data-file-name]"));
+  fileNames.length = 0;
+  rows.forEach((row, idx) => {
+    const name = row.dataset.fileName ?? "";
+    fileNames.push(name);
+    row.dataset.queueIndex = String(idx + 1);
+    const handle = row.querySelector<HTMLButtonElement>(".queue-drag-handle");
+    if (handle) {
+      handle.setAttribute(
+        "aria-label",
+        `Reorder ${name} (position ${idx + 1} of ${rows.length}). Drag or use arrow keys.`,
+      );
+    }
+  });
+};
+
+const announceQueue = (message: string): void => {
+  if (!fileListLive) return;
+  fileListLive.textContent = "";
+  requestAnimationFrame(() => {
+    if (fileListLive) fileListLive.textContent = message;
+  });
+};
 
 const syncFileListVisibility = (): void => {
   const count = fileNames.length;
@@ -62,6 +98,9 @@ const syncFileListVisibility = (): void => {
   }
   if (fileListCount) {
     fileListCount.textContent = count === 1 ? "1 file" : `${count} files`;
+  }
+  if (fileListReorderHint) {
+    fileListReorderHint.classList.toggle("hidden", count < 2);
   }
 };
 
@@ -327,7 +366,11 @@ async function postDelete(body: { filename: string }): Promise<unknown> {
 }
 
 // ── Drag-and-drop ──────────────────────────────────────────────────────────────
+const isExternalFileDrag = (e: DragEvent): boolean =>
+  draggedQueueRow === null && Boolean(e.dataTransfer?.types?.includes("Files"));
+
 dropZone.addEventListener("dragover", (e: DragEvent) => {
+  if (!isExternalFileDrag(e)) return;
   e.preventDefault();
   dropZone.classList.add("dragover");
 });
@@ -337,6 +380,7 @@ dropZone.addEventListener("dragleave", () => {
 });
 
 const handleDrop = (e: DragEvent) => {
+  if (!isExternalFileDrag(e)) return;
   e.preventDefault();
   dropZone.classList.remove("dragover");
 
@@ -355,16 +399,166 @@ interface ExtendedFile extends File {
   htmlRow: HTMLTableRowElement;
 }
 
+const clearQueueDropIndicators = (): void => {
+  const table = getFileListEl();
+  if (!table) return;
+  for (const tr of Array.from(table.querySelectorAll<HTMLTableRowElement>("tr"))) {
+    tr.classList.remove(
+      "!border-t-2",
+      "!border-t-cyan-400",
+      "!border-b-2",
+      "!border-b-cyan-400",
+      "bg-violet-500/10",
+    );
+  }
+};
+
+const showQueueDropIndicator = (row: HTMLTableRowElement, before: boolean): void => {
+  clearQueueDropIndicators();
+  if (before) {
+    row.classList.add("!border-t-2", "!border-t-cyan-400");
+  } else {
+    row.classList.add("!border-b-2", "!border-b-cyan-400");
+  }
+};
+
+const getQueueParent = (row: HTMLTableRowElement): HTMLElement | null => row.parentElement;
+
+const commitQueueMove = (
+  sourceRow: HTMLTableRowElement,
+  targetRow: HTMLTableRowElement,
+  before: boolean,
+): void => {
+  if (sourceRow === targetRow) return;
+  const parent = getQueueParent(targetRow);
+  if (!parent || getQueueParent(sourceRow) !== parent) return;
+  const referenceNode = before ? targetRow : targetRow.nextElementSibling;
+  if (referenceNode === sourceRow) return;
+  parent.insertBefore(sourceRow, referenceNode);
+  syncQueueOrder();
+  announceQueue(
+    `Moved ${sourceRow.dataset.fileName ?? "file"} to position ${sourceRow.dataset.queueIndex ?? "1"} of ${fileNames.length}.`,
+  );
+};
+
+const moveQueueRowByDelta = (row: HTMLTableRowElement, delta: -1 | 1): void => {
+  const parent = getQueueParent(row);
+  if (!parent) return;
+  const target = (delta < 0 ? row.previousElementSibling : row.nextElementSibling) as HTMLTableRowElement | null;
+  if (!target) return;
+  if (delta < 0) {
+    parent.insertBefore(row, target);
+  } else {
+    parent.insertBefore(row, target.nextElementSibling);
+  }
+  syncQueueOrder();
+  const handle = row.querySelector<HTMLButtonElement>(".queue-drag-handle");
+  handle?.focus();
+  announceQueue(
+    `Moved ${row.dataset.fileName ?? "file"} to position ${row.dataset.queueIndex ?? "1"} of ${fileNames.length}.`,
+  );
+};
+
+const createGripIcon = (): SVGSVGElement => {
+  const svgNS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", "h-4 w-4");
+  const dots: [string, string][] = [
+    ["5.5", "3.5"],
+    ["10.5", "3.5"],
+    ["5.5", "8"],
+    ["10.5", "8"],
+    ["5.5", "12.5"],
+    ["10.5", "12.5"],
+  ];
+  for (const [cx, cy] of dots) {
+    const circle = document.createElementNS(svgNS, "circle");
+    circle.setAttribute("cx", cx);
+    circle.setAttribute("cy", cy);
+    circle.setAttribute("r", "1.2");
+    svg.appendChild(circle);
+  }
+  return svg;
+};
+
+const finishPointerDrag = (): void => {
+  if (!pointerDragRow) return;
+  const src = pointerDragRow;
+  const target = pointerDropTarget;
+  pointerDragRow = null;
+  pointerDropTarget = null;
+  src.classList.remove("opacity-45");
+  clearQueueDropIndicators();
+  if (target && target.row !== src) {
+    commitQueueMove(src, target.row, target.before);
+  }
+};
+
+document.addEventListener("pointermove", (e: PointerEvent) => {
+  if (!pointerDragRow) return;
+  const hit = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+  const targetRow = hit?.closest<HTMLTableRowElement>("#file-list tr[data-file-name]") ?? null;
+  if (!targetRow || targetRow === pointerDragRow) {
+    pointerDropTarget = null;
+    clearQueueDropIndicators();
+    return;
+  }
+  const rect = targetRow.getBoundingClientRect();
+  const before = e.clientY < rect.top + rect.height / 2;
+  pointerDropTarget = { row: targetRow, before };
+  showQueueDropIndicator(targetRow, before);
+});
+
+document.addEventListener("pointerup", finishPointerDrag);
+document.addEventListener("pointercancel", () => {
+  if (!pointerDragRow) return;
+  pointerDragRow.classList.remove("opacity-45");
+  pointerDragRow = null;
+  pointerDropTarget = null;
+  clearQueueDropIndicators();
+});
+
 function createFileRow(file: File): HTMLTableRowElement {
   const row = document.createElement("tr");
   row.dataset.fileName = file.name;
+  row.draggable = true;
+  row.className = "queue-row select-none";
+
+  const handleCell = document.createElement("td");
+  handleCell.className = "w-7 !pr-2 align-middle";
+  const handleBtn = document.createElement("button");
+  handleBtn.type = "button";
+  handleBtn.className =
+    "queue-drag-handle flex h-7 w-7 cursor-grab touch-none items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-cyan-400 active:cursor-grabbing";
+  handleBtn.title = "Drag to reorder (or press Up/Down arrows)";
+  handleBtn.appendChild(createGripIcon());
+  handleBtn.addEventListener("keydown", (e: KeyboardEvent) => {
+    if (e.key === "ArrowUp") {
+      e.preventDefault();
+      moveQueueRowByDelta(row, -1);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      moveQueueRowByDelta(row, 1);
+    }
+  });
+  handleBtn.addEventListener("pointerdown", (e: PointerEvent) => {
+    if (e.pointerType === "mouse") return;
+    e.preventDefault();
+    pointerDragRow = row;
+    pointerDropTarget = null;
+    row.classList.add("opacity-45");
+  });
+  handleCell.appendChild(handleBtn);
 
   const nameCell = document.createElement("td");
-  nameCell.className = "font-medium text-ink";
+  nameCell.className = "queue-file-name max-w-[38vw] truncate font-medium text-ink";
   nameCell.textContent = file.name;
 
   const progressCell = document.createElement("td");
-  progressCell.className = "whitespace-nowrap";
+  progressCell.className = "queue-status-cell whitespace-nowrap";
   const progressWrap = document.createElement("div");
   progressWrap.className = "inline-flex items-center gap-2";
   const progress = document.createElement("progress");
@@ -387,7 +581,7 @@ function createFileRow(file: File): HTMLTableRowElement {
       : `${(file.size / 1024).toFixed(1)} kB`;
 
   const removeCell = document.createElement("td");
-  removeCell.className = "text-right";
+  removeCell.className = "text-right !pr-0";
   const removeBtn = document.createElement("button");
   removeBtn.type = "button";
   removeBtn.className =
@@ -396,6 +590,50 @@ function createFileRow(file: File): HTMLTableRowElement {
   removeBtn.addEventListener("click", () => deleteRow(removeBtn));
   removeCell.appendChild(removeBtn);
 
+  row.addEventListener("dragstart", (e: DragEvent) => {
+    draggedQueueRow = row;
+    row.classList.add("opacity-45");
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", row.dataset.fileName ?? "");
+    }
+  });
+
+  row.addEventListener("dragover", (e: DragEvent) => {
+    if (!draggedQueueRow || draggedQueueRow === row) return;
+    e.preventDefault();
+    if (e.dataTransfer) {
+      e.dataTransfer.dropEffect = "move";
+    }
+    const rect = row.getBoundingClientRect();
+    const before = e.clientY < rect.top + rect.height / 2;
+    showQueueDropIndicator(row, before);
+  });
+
+  row.addEventListener("dragleave", (e: DragEvent) => {
+    const related = e.relatedTarget as Node | null;
+    if (related && row.contains(related)) return;
+    row.classList.remove("!border-t-2", "!border-t-cyan-400", "!border-b-2", "!border-b-cyan-400");
+  });
+
+  row.addEventListener("drop", (e: DragEvent) => {
+    if (!draggedQueueRow) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = row.getBoundingClientRect();
+    const before = e.clientY < rect.top + rect.height / 2;
+    const src = draggedQueueRow;
+    clearQueueDropIndicators();
+    commitQueueMove(src, row, before);
+  });
+
+  row.addEventListener("dragend", () => {
+    row.classList.remove("opacity-45");
+    draggedQueueRow = null;
+    clearQueueDropIndicators();
+  });
+
+  row.appendChild(handleCell);
   row.appendChild(nameCell);
   row.appendChild(progressCell);
   row.appendChild(sizeCell);
@@ -406,7 +644,7 @@ function createFileRow(file: File): HTMLTableRowElement {
 
 function handleFile(file: File): void {
   hideUploadError();
-  const fileList = document.querySelector<HTMLTableElement>("#file-list")!;
+  const fileList = getFileListEl()!;
   const row = createFileRow(file);
 
   if (!fileType) {
@@ -426,7 +664,7 @@ function handleFile(file: File): void {
 
   fileList.appendChild(row);
   (file as ExtendedFile).htmlRow = row;
-  fileNames.push(file.name);
+  syncQueueOrder();
   syncFileListVisibility();
   uploadFile(file);
 }
@@ -571,7 +809,8 @@ const resetIfNoFiles = (): void => {
 
 const deleteRow = (target: HTMLElement): void => {
   const row = target.closest("tr");
-  const filename = row?.dataset.fileName ?? row?.children?.[0]?.textContent ?? "";
+  const filename =
+    row?.dataset.fileName ?? row?.querySelector(".queue-file-name")?.textContent ?? "";
   if (row) {
     const active = activeUploads.get(row);
     if (active) {
@@ -583,12 +822,8 @@ const deleteRow = (target: HTMLElement): void => {
   }
   row?.remove();
 
-  const index = fileNames.indexOf(filename);
-  if (index !== -1) {
-    fileNames.splice(index, 1);
-  }
-
   fileInput.value = "";
+  syncQueueOrder();
   syncFileListVisibility();
   resetIfNoFiles();
   postDelete({ filename }).catch(console.log);
@@ -627,13 +862,9 @@ const failUpload = (file: File, reason: string): void => {
   if (row) {
     activeUploads.delete(row);
   }
-  const currentName = row?.dataset.fileName ?? file.name;
   row?.remove();
-  const index = fileNames.indexOf(currentName);
-  if (index !== -1) {
-    fileNames.splice(index, 1);
-  }
   fileInput.value = "";
+  syncQueueOrder();
   syncFileListVisibility();
   finishUpload();
   resetIfNoFiles();
@@ -753,14 +984,13 @@ const uploadFile = (file: File): void => {
             activeJobId = result.payload.jobId;
           }
           if (result.payload.fileName && result.payload.fileName !== serverFileName) {
-            const idx = fileNames.indexOf(serverFileName);
-            if (idx !== -1) fileNames[idx] = result.payload.fileName;
             serverFileName = result.payload.fileName;
             if (row) {
               row.dataset.fileName = serverFileName;
-              const nameCell = row.children[0];
+              const nameCell = row.querySelector(".queue-file-name");
               if (nameCell) nameCell.textContent = serverFileName;
             }
+            syncQueueOrder();
           }
           succeeded = true;
           break;
@@ -794,7 +1024,7 @@ const uploadFile = (file: File): void => {
     if (state.cancelled) return;
     if (row) activeUploads.delete(row);
 
-    const statusCell = row?.children[1];
+    const statusCell = row?.querySelector(".queue-status-cell");
     if (statusCell) {
       statusCell.innerHTML = "";
       const badge = document.createElement("span");
@@ -810,6 +1040,7 @@ const uploadFile = (file: File): void => {
 
 // ── Form submission ────────────────────────────────────────────────────────────
 formConvert.addEventListener("submit", () => {
+  syncQueueOrder();
   const hiddenInput = document.querySelector<HTMLInputElement>("input[name='file_names']")!;
   hiddenInput.value = JSON.stringify(fileNames);
 });

@@ -716,6 +716,7 @@
             <table style="min-width:340px">
               <thead>
                 <tr>
+                  <th style="width:36px" aria-label="Reorder"></th>
                   <th>File</th>
                   <th>Size</th>
                   <th style="text-align:right">Action</th>
@@ -1477,7 +1478,55 @@
         });
         renderPresets();
 
-        // File Queue
+        // File Queue (drag-and-drop, touch, and keyboard reorderable)
+        let queueDragIdx = null;
+        let queuePointerIdx = null;
+        let queuePointerTarget = null;
+        const clearQueueHighlights = () => {
+          document.querySelectorAll("#queue-body tr").forEach((r) => {
+            r.style.borderTop = "";
+            r.style.borderBottom = "";
+          });
+        };
+        const moveQueuedFile = (fromIdx, toIdx, before) => {
+          if (fromIdx === null || toIdx === null || fromIdx === toIdx) return;
+          if (fromIdx < 0 || fromIdx >= queuedFiles.length || toIdx < 0 || toIdx >= queuedFiles.length) return;
+          const [item] = queuedFiles.splice(fromIdx, 1);
+          let insertIdx = before ? toIdx : toIdx + 1;
+          if (fromIdx < insertIdx) insertIdx -= 1;
+          queuedFiles.splice(insertIdx, 0, item);
+          renderQueue();
+        };
+        document.addEventListener("pointermove", (e) => {
+          if (queuePointerIdx === null) return;
+          const hit = document.elementFromPoint(e.clientX, e.clientY);
+          const tr = hit && hit.closest ? hit.closest("#queue-body tr[data-queue-idx]") : null;
+          clearQueueHighlights();
+          if (!tr) { queuePointerTarget = null; return; }
+          const idx = Number(tr.dataset.queueIdx);
+          if (idx === queuePointerIdx) { queuePointerTarget = null; return; }
+          const rect = tr.getBoundingClientRect();
+          const before = e.clientY < rect.top + rect.height / 2;
+          queuePointerTarget = { idx, before };
+          tr.style[before ? "borderTop" : "borderBottom"] = "2px solid #22d3ee";
+        });
+        document.addEventListener("pointerup", () => {
+          if (queuePointerIdx === null) return;
+          const from = queuePointerIdx;
+          const target = queuePointerTarget;
+          queuePointerIdx = null;
+          queuePointerTarget = null;
+          clearQueueHighlights();
+          if (target) moveQueuedFile(from, target.idx, target.before);
+          else renderQueue();
+        });
+        document.addEventListener("pointercancel", () => {
+          if (queuePointerIdx === null) return;
+          queuePointerIdx = null;
+          queuePointerTarget = null;
+          clearQueueHighlights();
+          renderQueue();
+        });
         const renderQueue = () => {
           const wrap = document.getElementById("queue-wrap");
           const body = document.getElementById("queue-body");
@@ -1487,13 +1536,75 @@
           body.innerHTML = "";
           queuedFiles.forEach((f, idx) => {
             const tr = document.createElement("tr");
+            tr.draggable = true;
+            tr.dataset.queueIdx = String(idx);
+            const tdHandle = document.createElement("td");
+            tdHandle.style.width = "36px";
+            tdHandle.style.paddingRight = "4px";
+            const grip = document.createElement("button");
+            grip.type = "button";
+            grip.className = "icon-btn";
+            grip.style.cursor = "grab";
+            grip.style.touchAction = "none";
+            grip.style.padding = "4px 6px";
+            grip.title = "Drag to reorder (or press Up/Down arrows)";
+            grip.setAttribute("aria-label", `Reorder ${f.name} (position ${idx + 1} of ${queuedFiles.length})`);
+            grip.textContent = "⋮⋮";
+            grip.addEventListener("keydown", (e) => {
+              if (e.key === "ArrowUp" && idx > 0) {
+                e.preventDefault();
+                moveQueuedFile(idx, idx - 1, true);
+                body.querySelectorAll("button[aria-label^='Reorder']")[idx - 1]?.focus();
+              } else if (e.key === "ArrowDown" && idx < queuedFiles.length - 1) {
+                e.preventDefault();
+                moveQueuedFile(idx, idx + 1, false);
+                body.querySelectorAll("button[aria-label^='Reorder']")[idx + 1]?.focus();
+              }
+            });
+            grip.addEventListener("pointerdown", (e) => {
+              if (e.pointerType === "mouse") return;
+              e.preventDefault();
+              queuePointerIdx = idx;
+              queuePointerTarget = null;
+              tr.style.opacity = "0.45";
+            });
+            tdHandle.appendChild(grip);
             const td1 = document.createElement("td"); td1.textContent = f.name;
             const td2 = document.createElement("td"); td2.textContent = fmtSize(f.size);
             const td3 = document.createElement("td"); td3.style.textAlign = "right";
             const rm = document.createElement("button"); rm.type = "button"; rm.className = "icon-btn btn-danger"; rm.textContent = "Remove";
             rm.addEventListener("click", () => { queuedFiles.splice(idx, 1); renderQueue(); });
             td3.appendChild(rm);
-            tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+            tr.addEventListener("dragstart", (e) => {
+              queueDragIdx = idx;
+              tr.style.opacity = "0.45";
+              if (e.dataTransfer) { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", f.name); }
+            });
+            tr.addEventListener("dragover", (e) => {
+              if (queueDragIdx === null || queueDragIdx === idx) return;
+              e.preventDefault();
+              clearQueueHighlights();
+              const rect = tr.getBoundingClientRect();
+              const before = e.clientY < rect.top + rect.height / 2;
+              tr.style[before ? "borderTop" : "borderBottom"] = "2px solid #22d3ee";
+            });
+            tr.addEventListener("drop", (e) => {
+              if (queueDragIdx === null) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const rect = tr.getBoundingClientRect();
+              const before = e.clientY < rect.top + rect.height / 2;
+              const from = queueDragIdx;
+              queueDragIdx = null;
+              clearQueueHighlights();
+              moveQueuedFile(from, idx, before);
+            });
+            tr.addEventListener("dragend", () => {
+              queueDragIdx = null;
+              tr.style.opacity = "";
+              clearQueueHighlights();
+            });
+            tr.appendChild(tdHandle); tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
             body.appendChild(tr);
           });
         };
@@ -1507,9 +1618,18 @@
           e.target.value = "";
         });
         const dz = document.getElementById("dropzone");
-        dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+        dz.addEventListener("dragover", (e) => {
+          if (queueDragIdx !== null || !e.dataTransfer?.types?.includes("Files")) return;
+          e.preventDefault();
+          dz.classList.add("dragover");
+        });
         dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
-        dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dragover"); if (e.dataTransfer?.files) addFiles(e.dataTransfer.files); });
+        dz.addEventListener("drop", (e) => {
+          if (queueDragIdx !== null || !e.dataTransfer?.types?.includes("Files")) return;
+          e.preventDefault();
+          dz.classList.remove("dragover");
+          if (e.dataTransfer?.files) addFiles(e.dataTransfer.files);
+        });
 
         // Run conversion batch
         const renderResults = () => {

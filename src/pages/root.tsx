@@ -434,16 +434,22 @@ export async function rootRoutes(fastify: FastifyInstance) {
 
                   {/* Uploaded Files List */}
                   <div id="file-list-wrapper" class="hidden overflow-hidden rounded-xl border border-line bg-canvas">
-                    <div class="flex items-center justify-between border-b border-line bg-subtle px-4 py-2 text-xs font-semibold text-ink-muted">
-                      <span>Selected files</span>
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-2 text-xs font-semibold text-ink-muted">
+                      <div class="flex items-center gap-2">
+                        <span>Selected files</span>
+                        <span id="file-list-reorder-hint" class="hidden font-normal text-ink-muted/80">
+                          · Drag to reorder
+                        </span>
+                      </div>
                       <span id="file-list-count" class="tabular-nums">0 files</span>
                     </div>
                     <div class="scrollbar-thin max-h-[45vh] overflow-y-auto px-4">
                       <table
                         id="file-list"
-                        class="w-full table-auto text-left text-sm [&_td]:py-3 [&_td]:pr-3 [&_td]:first:max-w-[38vw] [&_td]:first:truncate [&_tr]:border-b [&_tr]:border-line [&_tr:last-child]:border-b-0"
+                        class="w-full table-auto text-left text-sm [&_td]:py-3 [&_td]:pr-3 [&_tr]:border-b [&_tr]:border-line [&_tr]:transition-colors [&_tr:last-child]:border-b-0"
                       />
                     </div>
+                    <span id="file-list-live" class="sr-only" aria-live="polite" />
                   </div>
 
                   {/* Dropzone */}
