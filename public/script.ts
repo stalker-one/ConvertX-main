@@ -86,12 +86,16 @@ const selectToolIntoWorkbench = (from: string, to: string, converter: string, ti
 
   if (from) {
     fileInput.setAttribute("accept", `.${from}`);
+  } else if (fileNames.length === 0) {
+    fileInput.removeAttribute("accept");
   }
   if (workbenchTitle) {
     workbenchTitle.textContent = title;
   }
   if (workbenchSubtitle) {
-    workbenchSubtitle.textContent = `Drop your .${from.toUpperCase()} file below to convert it to .${to.toUpperCase()} using ${converter}.`;
+    workbenchSubtitle.textContent = from
+      ? `Drop your .${from.toUpperCase()} file below to convert it to .${to.toUpperCase()} using ${converter}.`
+      : `Drop any compatible file below to convert it to .${to.toUpperCase()} using ${converter}.`;
   }
   resetPresetBtn?.classList.remove("hidden");
 
@@ -283,6 +287,9 @@ resetPresetBtn?.addEventListener("click", () => {
       "Drop one or more files below, choose a target format, and convert immediately.";
   }
   resetPresetBtn.classList.add("hidden");
+  activePresetId = null;
+  selectedToolFrom = "";
+  renderPresets();
 });
 
 // Load the full 1,500+ conversion catalog asynchronously
@@ -807,9 +814,267 @@ formConvert.addEventListener("submit", () => {
   hiddenInput.value = JSON.stringify(fileNames);
 });
 
+// ── Conversion Presets / Profiles (persisted in localStorage) ──────────────────
+interface ConversionPreset {
+  id: string;
+  name: string;
+  from: string;
+  to: string;
+  converter: string;
+  builtIn?: boolean;
+  createdAt: number;
+}
+
+const PRESET_STORAGE_KEY = "cx-presets-v1";
+const MAX_USER_PRESETS = 24;
+
+const DEFAULT_PRESETS: ConversionPreset[] = [
+  { id: "builtin-png-jpg", name: "PNG → JPG", from: "png", to: "jpg", converter: "imagemagick", builtIn: true, createdAt: 0 },
+  { id: "builtin-mp4-gif", name: "MP4 → GIF", from: "mp4", to: "gif", converter: "ffmpeg", builtIn: true, createdAt: 0 },
+  { id: "builtin-mp4-mp3", name: "MP4 → MP3", from: "mp4", to: "mp3", converter: "ffmpeg", builtIn: true, createdAt: 0 },
+  { id: "builtin-png-pdf", name: "Image → PDF", from: "png", to: "pdf", converter: "builtin", builtIn: true, createdAt: 0 },
+];
+
+const presetListEl = document.getElementById("preset-list");
+const presetCountEl = document.getElementById("preset-count");
+const presetSaveToggle = document.getElementById("preset-save-toggle");
+const presetSaveForm = document.getElementById("preset-save-form") as HTMLFormElement | null;
+const presetNameInput = document.getElementById("preset-name-input") as HTMLInputElement | null;
+const presetCancelBtn = document.getElementById("preset-cancel-btn");
+const presetFeedbackEl = document.getElementById("preset-feedback");
+
+let activePresetId: string | null = null;
+let selectedToolFrom = urlParams.get("from") ?? "";
+
+const showPresetFeedback = (message: string, isError = false): void => {
+  if (!presetFeedbackEl) return;
+  presetFeedbackEl.textContent = message;
+  presetFeedbackEl.classList.remove("hidden", "text-emerald-400", "text-emerald-700", "text-rose-400", "text-rose-700");
+  if (isError) {
+    presetFeedbackEl.classList.add("text-rose-700", "dark:text-rose-300");
+  } else {
+    presetFeedbackEl.classList.add("text-emerald-700", "dark:text-emerald-300");
+  }
+};
+
+const clearPresetFeedback = (): void => {
+  if (!presetFeedbackEl) return;
+  presetFeedbackEl.classList.add("hidden");
+  presetFeedbackEl.textContent = "";
+};
+
+const loadUserPresets = (): ConversionPreset[] => {
+  try {
+    const raw = window.localStorage.getItem(PRESET_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is ConversionPreset =>
+          Boolean(item) &&
+          typeof item.id === "string" &&
+          typeof item.name === "string" &&
+          typeof item.to === "string" &&
+          typeof item.converter === "string",
+      )
+      .slice(0, MAX_USER_PRESETS)
+      .map((item) => ({
+        id: item.id,
+        name: item.name.trim().slice(0, 40),
+        from: typeof item.from === "string" ? item.from.trim().toLowerCase().replace(/^\./, "") : "",
+        to: item.to.trim().toLowerCase().replace(/^\./, ""),
+        converter: item.converter.trim(),
+        builtIn: false,
+        createdAt: typeof item.createdAt === "number" ? item.createdAt : Date.now(),
+      }));
+  } catch {
+    return [];
+  }
+};
+
+const saveUserPresets = (presets: ConversionPreset[]): void => {
+  try {
+    window.localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(presets.slice(0, MAX_USER_PRESETS)));
+  } catch {
+    showPresetFeedback("Could not save preset in browser storage.", true);
+  }
+};
+
+const getCurrentPresetSelection = (): { from: string; to: string; converter: string } | null => {
+  const convertToEl = document.querySelector<HTMLSelectElement>("select[name='convert_to']");
+  const rawValue = convertToEl?.value ?? "";
+  let to = "";
+  let converter = "";
+
+  if (rawValue.includes(",")) {
+    const parts = rawValue.split(",");
+    to = (parts[0] ?? "").trim().toLowerCase();
+    converter = (parts[1] ?? "").trim();
+  } else if (defaultTo && defaultConverter) {
+    to = defaultTo.trim().toLowerCase();
+    converter = defaultConverter.trim();
+  }
+
+  if (!to || !converter) return null;
+  const from = (fileType ?? selectedToolFrom ?? "").trim().toLowerCase().replace(/^\./, "");
+  return { from, to, converter };
+};
+
+const renderPresets = (): void => {
+  if (!presetListEl) return;
+  const userPresets = loadUserPresets();
+  const combined = [...userPresets, ...DEFAULT_PRESETS];
+  presetListEl.innerHTML = "";
+
+  if (presetCountEl) {
+    presetCountEl.textContent = String(combined.length);
+  }
+
+  for (const preset of combined) {
+    const isActive = activePresetId === preset.id;
+    const wrapper = document.createElement("div");
+    wrapper.className = isActive
+      ? "inline-flex items-center overflow-hidden rounded-full border border-cyan-400/70 bg-violet-500/20 text-ink shadow-sm"
+      : "inline-flex items-center overflow-hidden rounded-full border border-line bg-canvas/70 text-ink-secondary transition-colors hover:border-violet-400/60 hover:text-ink";
+
+    const loadBtn = document.createElement("button");
+    loadBtn.type = "button";
+    loadBtn.className = "inline-flex cursor-pointer items-center gap-1.5 px-3 py-1.5 text-xs font-medium";
+    loadBtn.title = `Load preset: ${preset.from ? `${preset.from.toUpperCase()} → ` : ""}${preset.to.toUpperCase()} (${preset.converter})`;
+
+    const dot = document.createElement("span");
+    dot.className = "h-2 w-2 shrink-0 rounded-full";
+    dot.style.background = getFormatColor(preset.to);
+    dot.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.textContent = preset.name;
+
+    const tag = document.createElement("span");
+    tag.className = "font-mono text-[10px] uppercase text-ink-muted";
+    tag.textContent = preset.to;
+
+    loadBtn.appendChild(dot);
+    loadBtn.appendChild(label);
+    if (!preset.name.toLowerCase().includes(preset.to.toLowerCase())) {
+      loadBtn.appendChild(tag);
+    }
+
+    loadBtn.addEventListener("click", () => {
+      activePresetId = preset.id;
+      selectedToolFrom = preset.from;
+      const title = preset.from
+        ? `${preset.from.toUpperCase()} to ${preset.to.toUpperCase()}`
+        : `Convert to ${preset.to.toUpperCase()}`;
+      selectToolIntoWorkbench(preset.from, preset.to, preset.converter, title);
+      showPresetFeedback(`Loaded preset “${preset.name}”.`);
+      renderPresets();
+    });
+
+    wrapper.appendChild(loadBtn);
+
+    if (!preset.builtIn) {
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className =
+        "cursor-pointer border-l border-line px-2 py-1.5 text-xs text-ink-muted transition-colors hover:bg-rose-500/15 hover:text-rose-400";
+      delBtn.setAttribute("aria-label", `Delete preset ${preset.name}`);
+      delBtn.title = "Delete preset";
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", () => {
+        const next = loadUserPresets().filter((p) => p.id !== preset.id);
+        saveUserPresets(next);
+        if (activePresetId === preset.id) activePresetId = null;
+        showPresetFeedback(`Removed preset “${preset.name}”.`);
+        renderPresets();
+      });
+      wrapper.appendChild(delBtn);
+    }
+
+    presetListEl.appendChild(wrapper);
+  }
+};
+
+presetSaveToggle?.addEventListener("click", () => {
+  clearPresetFeedback();
+  const current = getCurrentPresetSelection();
+  if (!current) {
+    showPresetFeedback("Select a target output format or tool card first, then save it as a preset.", true);
+    return;
+  }
+  presetSaveForm?.classList.remove("hidden");
+  presetSaveForm?.classList.add("flex");
+  if (presetNameInput) {
+    presetNameInput.value = current.from
+      ? `${current.from.toUpperCase()} → ${current.to.toUpperCase()}`
+      : `To ${current.to.toUpperCase()} (${current.converter})`;
+    presetNameInput.focus();
+    presetNameInput.select();
+  }
+});
+
+presetCancelBtn?.addEventListener("click", () => {
+  presetSaveForm?.classList.add("hidden");
+  presetSaveForm?.classList.remove("flex");
+  clearPresetFeedback();
+});
+
+presetSaveForm?.addEventListener("submit", (e: Event) => {
+  e.preventDefault();
+  const current = getCurrentPresetSelection();
+  if (!current) {
+    showPresetFeedback("Choose an output format before saving a preset.", true);
+    return;
+  }
+  const name = (presetNameInput?.value ?? "").trim().slice(0, 40);
+  if (!name) {
+    showPresetFeedback("Enter a name for this preset.", true);
+    presetNameInput?.focus();
+    return;
+  }
+
+  const existing = loadUserPresets();
+  if (existing.some((p) => p.name.toLowerCase() === name.toLowerCase())) {
+    showPresetFeedback(`A preset named “${name}” already exists.`, true);
+    return;
+  }
+  if (existing.length >= MAX_USER_PRESETS) {
+    showPresetFeedback(`You can save up to ${MAX_USER_PRESETS} custom presets. Remove one to add another.`, true);
+    return;
+  }
+
+  const created: ConversionPreset = {
+    id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    name,
+    from: current.from,
+    to: current.to,
+    converter: current.converter,
+    builtIn: false,
+    createdAt: Date.now(),
+  };
+  saveUserPresets([created, ...existing]);
+  activePresetId = created.id;
+  presetSaveForm.classList.add("hidden");
+  presetSaveForm.classList.remove("flex");
+  if (presetNameInput) presetNameInput.value = "";
+  showPresetFeedback(`Saved preset “${created.name}” for quick reuse.`);
+  renderPresets();
+});
+
+// Track selected tool source format whenever a tool card is clicked
+document.addEventListener("click", (e) => {
+  const card = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-tool-card]");
+  if (!card) return;
+  selectedToolFrom = card.dataset.from ?? "";
+  activePresetId = null;
+  renderPresets();
+});
+
 // ── Init ───────────────────────────────────────────────────────────────────────
 updateSearchBar();
 updateTabStyles();
+renderPresets();
 if (defaultTo && defaultConverter) {
   applyPresetTarget();
   resetPresetBtn?.classList.remove("hidden");

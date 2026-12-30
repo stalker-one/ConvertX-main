@@ -1,5 +1,6 @@
 export const Header = ({
   loggedIn,
+  isRegisteredUser,
   accountRegistration,
   allowUnauthenticated,
   hideHistory,
@@ -7,6 +8,7 @@ export const Header = ({
   branding = "ConvertX",
 }: {
   loggedIn?: boolean;
+  isRegisteredUser?: boolean;
   accountRegistration?: boolean;
   allowUnauthenticated?: boolean;
   hideHistory?: boolean;
@@ -85,7 +87,7 @@ export const Header = ({
               History
             </a>
           )}
-          {loggedIn && !allowUnauthenticated && (
+          {loggedIn && (isRegisteredUser ?? !allowUnauthenticated) && (
             <a
               href={`${webroot}/account`}
               class="shrink-0 whitespace-nowrap transition-colors hover:text-ink"
@@ -93,15 +95,15 @@ export const Header = ({
               Account
             </a>
           )}
-          {!loggedIn && (
+          {(!loggedIn || isRegisteredUser === false) && (
             <a
               href={`${webroot}/login`}
               class="shrink-0 whitespace-nowrap transition-colors hover:text-ink"
             >
-              Login
+              Sign in
             </a>
           )}
-          {!loggedIn && accountRegistration && (
+          {!loggedIn && isRegisteredUser !== false && accountRegistration && (
             <a
               href={`${webroot}/register`}
               class="shrink-0 whitespace-nowrap transition-colors hover:text-ink"
@@ -170,20 +172,27 @@ export const Header = ({
               History
             </a>
           )}
-          {loggedIn && !allowUnauthenticated && (
+          {loggedIn && (isRegisteredUser ?? !allowUnauthenticated) && (
             <>
               <a href={`${webroot}/account`} class="rounded-lg px-3 py-2.5 hover:bg-muted hover:text-ink">
                 Account
               </a>
               <a href={`${webroot}/logoff`} class="rounded-lg px-3 py-2.5 hover:bg-muted hover:text-ink">
-                Logout
+                Sign out
               </a>
             </>
           )}
-          {!loggedIn && (
-            <a href={`${webroot}/login`} class="rounded-lg px-3 py-2.5 hover:bg-muted hover:text-ink">
-              Login
-            </a>
+          {(!loggedIn || isRegisteredUser === false) && (
+            <>
+              <a href={`${webroot}/login`} class="rounded-lg px-3 py-2.5 hover:bg-muted hover:text-ink">
+                Sign in
+              </a>
+              {accountRegistration && (
+                <a href={`${webroot}/register`} class="rounded-lg px-3 py-2.5 hover:bg-muted hover:text-ink">
+                  Create account
+                </a>
+              )}
+            </>
           )}
           <button
             type="button"

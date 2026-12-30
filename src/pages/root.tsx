@@ -97,6 +97,8 @@ export async function rootRoutes(fastify: FastifyInstance) {
     const totalConverters = Object.keys(allTargets).length;
     const stats = getCatalogStats();
     const initialTools = getFullToolCatalog().slice(0, 24);
+    const numericUserId = Number.parseInt(user.id, 10);
+    const isRegisteredUser = Number.isFinite(numericUserId) && numericUserId > 0 && numericUserId < 2 ** 24;
 
     return sendHtml(
       reply,
@@ -109,6 +111,7 @@ export async function rootRoutes(fastify: FastifyInstance) {
             allowUnauthenticated={ALLOW_UNAUTHENTICATED}
             hideHistory={HIDE_HISTORY}
             loggedIn
+            isRegisteredUser={isRegisteredUser}
           />
 
           <main class="w-full flex-1">
@@ -365,6 +368,54 @@ export async function rootRoutes(fastify: FastifyInstance) {
                 </div>
 
                 <div class="panel space-y-6">
+                  {/* Saved Conversion Presets / Profiles */}
+                  <div class="cx-glass space-y-3 rounded-2xl p-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex items-center gap-2">
+                        <span class="font-display text-xs font-bold uppercase tracking-wider text-ink-secondary">
+                          Saved presets
+                        </span>
+                        <span
+                          id="preset-count"
+                          class="rounded-full bg-canvas/70 px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-muted tabular-nums"
+                        >
+                          4
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        id="preset-save-toggle"
+                        class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-line bg-canvas/60 px-3 py-1 text-xs font-semibold text-cyan-accent transition-colors hover:border-cyan-400/60 hover:text-ink"
+                      >
+                        <span aria-hidden="true">+</span>
+                        Save current as preset
+                      </button>
+                    </div>
+
+                    <form id="preset-save-form" class="hidden flex-col gap-2 sm:flex-row">
+                      <input
+                        id="preset-name-input"
+                        type="text"
+                        maxlength="40"
+                        placeholder="Preset name (e.g. WebP Optimized, Podcast MP3)"
+                        class="input-field h-9 flex-1 text-xs sm:text-sm"
+                        autocomplete="off"
+                      />
+                      <div class="flex items-center gap-2">
+                        <button type="submit" id="preset-save-btn" class="btn-primary h-9 px-4 text-xs">
+                          Save
+                        </button>
+                        <button type="button" id="preset-cancel-btn" class="btn-secondary h-9 px-3 text-xs">
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+
+                    <p id="preset-feedback" class="hidden text-xs font-medium" role="status"></p>
+
+                    <div id="preset-list" class="flex flex-wrap items-center gap-2" aria-label="Saved conversion presets"></div>
+                  </div>
+
                   {/* Inline Upload Feedback Banner */}
                   <div
                     id="upload-feedback"
