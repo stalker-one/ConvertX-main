@@ -4,14 +4,18 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.DownloadManager;
 import android.content.ClipData;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.net.Uri;
 import android.net.http.SslError;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.MediaStore;
+import android.util.Base64;
 import android.view.Window;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
@@ -27,20 +31,26 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+
 public class MainActivity extends Activity {
 
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
     private static final int COSMIC_BG = Color.parseColor("#060714");
-    private static final String PREFS_NAME = "convertx_prefs";
-    private static final String KEY_SERVER_URL = "server_url";
+    private static final int MAX_SAVE_BYTES = 50 * 1024 * 1024;
+    private static final String LOCAL_APP_URL = "file:///android_asset/www/index.html";
     private static final String OFFLINE_ASSET_URL = "file:///android_asset/offline.html";
     private static final String RELEASES_URL = "https://github.com/stalker-one/ConvertX-main/releases";
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
-    private SharedPreferences prefs;
-    private String appUrl;
-    private String appHost;
+    private String remoteUrl = "";
+    private String remoteHost = "";
+    private volatile boolean isShowingLocalApp = true;
     private volatile boolean isShowingOfflinePage = false;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -53,10 +63,6 @@ public class MainActivity extends Activity {
             window.setStatusBarColor(COSMIC_BG);
             window.setNavigationBarColor(COSMIC_BG);
         }
-
-        prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String saved = sanitizeHttpsUrl(prefs.getString(KEY_SERVER_URL, null));
-        setActiveServerUrl(saved != null ? saved : BuildConfig.APP_URL);
 
         webView = new WebView(this);
         webView.setBackgroundColor(COSMIC_BG);
@@ -79,20 +85,25 @@ public class MainActivity extends Activity {
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(webView, true);
 
-        webView.addJavascriptInterface(new NativeBridge(), "ConvertXNative");
+        webView.addJavascriptInterface(new ConvertXAndroidBridge(), "ConvertXAndroid");
+        webView.addJavascriptInterface(new OfflineFallbackBridge(), "ConvertXNative");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
+                String raw = uri.toString();
                 String scheme = uri.getScheme();
-                if ("file".equalsIgnoreCase(scheme) && uri.toString().startsWith(OFFLINE_ASSET_URL)) {
+                if ("file".equalsIgnoreCase(scheme)
+                    && (raw.startsWith(LOCAL_APP_URL) || raw.startsWith(OFFLINE_ASSET_URL))) {
                     return false;
                 }
                 String host = uri.getHost();
-                if ("https".equalsIgnoreCase(scheme)
+                if (!isShowingLocalApp
+                    && "https".equalsIgnoreCase(scheme)
                     && host != null
-                    && (host.equalsIgnoreCase(appHost) || host.endsWith(".run.app"))) {
+                    && !remoteHost.isEmpty()
+                    && host.equalsIgnoreCase(remoteHost)) {
                     return false;
                 }
                 openExternalIfSafe(uri);
@@ -101,11 +112,11 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (!request.isForMainFrame()) return;
+                if (!request.isForMainFrame() || isShowingLocalApp) return;
                 int code = error != null ? error.getErrorCode() : 0;
                 String description = error != null && error.getDescription() != null
                     ? error.getDescription().toString()
-                    : "Unable to connect to the ConvertX server.";
+                    : "Unable to connect to the optional remote server.";
                 showOfflinePage("ERR " + code, description);
             }
 
@@ -115,19 +126,21 @@ public class MainActivity extends Activity {
                 WebResourceRequest request,
                 WebResourceResponse errorResponse
             ) {
-                if (!request.isForMainFrame() || errorResponse == null) return;
+                if (!request.isForMainFrame() || isShowingLocalApp || errorResponse == null) return;
                 int status = errorResponse.getStatusCode();
                 if (status < 400) return;
                 String reason = status == 404
-                    ? "The hosted ConvertX server returned HTTP 404 (not currently live). Republish the app or enter a working https:// server URL below."
-                    : "The ConvertX server returned HTTP " + status + ". Try again or switch server URLs below.";
+                    ? "That optional remote server returned HTTP 404. Tap Use Offline App to continue locally."
+                    : "That optional remote server returned HTTP " + status + ". Tap Use Offline App to continue locally.";
                 showOfflinePage("HTTP " + status, reason);
             }
 
             @Override
             public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError error) {
                 handler.cancel();
-                showOfflinePage("SSL ERROR", "Secure TLS verification failed. Check your connection or server URL.");
+                if (!isShowingLocalApp) {
+                    showOfflinePage("SSL ERROR", "Secure TLS verification failed. Tap Use Offline App to stay local.");
+                }
             }
         });
 
@@ -159,13 +172,19 @@ public class MainActivity extends Activity {
             }
         });
 
+        // Used only when the user voluntarily switches into an optional remote https:// server
         webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+            if (isShowingLocalApp || url == null || (!url.startsWith("https://") && !url.startsWith("http://"))) {
+                return;
+            }
             try {
                 Uri downloadUri = Uri.parse(url);
                 DownloadManager.Request request = new DownloadManager.Request(downloadUri);
-                String fileName = URLUtil.guessFileName(url, contentDisposition, mimetype);
+                String fileName = sanitizeFileName(URLUtil.guessFileName(url, contentDisposition, mimetype));
                 request.setMimeType(mimetype);
-                if (downloadUri.getHost() != null && downloadUri.getHost().equalsIgnoreCase(appHost)) {
+                if (downloadUri.getHost() != null
+                    && !remoteHost.isEmpty()
+                    && downloadUri.getHost().equalsIgnoreCase(remoteHost)) {
                     String cookies = CookieManager.getInstance().getCookie(url);
                     if (cookies != null) {
                         request.addRequestHeader("cookie", cookies);
@@ -189,24 +208,42 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (savedInstanceState != null) {
-            webView.restoreState(savedInstanceState);
-        } else {
-            loadServerPath("/");
-        }
+        // Always launch directly into the bundled standalone offline app — zero remote web URL dependency
+        openLocalApp();
     }
 
-    private void setActiveServerUrl(String rawUrl) {
-        String clean = sanitizeHttpsUrl(rawUrl);
-        if (clean == null) {
-            clean = sanitizeHttpsUrl(BuildConfig.APP_URL);
-        }
-        if (clean == null) {
-            clean = "https://github.com/stalker-one/ConvertX-main";
-        }
-        appUrl = clean;
-        Uri parsed = Uri.parse(appUrl);
-        appHost = parsed.getHost() != null ? parsed.getHost() : "";
+    private void openLocalApp() {
+        isShowingLocalApp = true;
+        isShowingOfflinePage = false;
+        remoteUrl = "";
+        remoteHost = "";
+        webView.loadUrl(LOCAL_APP_URL);
+    }
+
+    private boolean openRemoteServerInternal(String rawUrl, String path) {
+        String normalized = sanitizeHttpsUrl(rawUrl);
+        if (normalized == null) return false;
+        Uri parsed = Uri.parse(normalized);
+        remoteUrl = normalized;
+        remoteHost = parsed.getHost() != null ? parsed.getHost() : "";
+        isShowingLocalApp = false;
+        isShowingOfflinePage = false;
+        String suffix = (path != null && path.startsWith("/")) ? path : "/";
+        webView.loadUrl(remoteUrl + suffix);
+        return true;
+    }
+
+    private void showOfflinePage(String code, String reason) {
+        isShowingLocalApp = false;
+        isShowingOfflinePage = true;
+        String offlineUrl = Uri.parse(OFFLINE_ASSET_URL)
+            .buildUpon()
+            .appendQueryParameter("url", remoteUrl)
+            .appendQueryParameter("code", code != null ? code : "")
+            .appendQueryParameter("reason", reason != null ? reason : "")
+            .build()
+            .toString();
+        webView.loadUrl(offlineUrl);
     }
 
     private String sanitizeHttpsUrl(String candidate) {
@@ -228,22 +265,21 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void loadServerPath(String path) {
-        isShowingOfflinePage = false;
-        String suffix = (path != null && path.startsWith("/")) ? path : "/";
-        webView.loadUrl(appUrl + suffix);
-    }
-
-    private void showOfflinePage(String code, String reason) {
-        isShowingOfflinePage = true;
-        String offlineUrl = Uri.parse(OFFLINE_ASSET_URL)
-            .buildUpon()
-            .appendQueryParameter("url", appUrl)
-            .appendQueryParameter("code", code != null ? code : "")
-            .appendQueryParameter("reason", reason != null ? reason : "")
-            .build()
-            .toString();
-        webView.loadUrl(offlineUrl);
+    private String sanitizeFileName(String raw) {
+        if (raw == null) return "converted-file";
+        String cleaned = raw
+            .replace('\\', '_')
+            .replace('/', '_')
+            .replaceAll("[\\r\\n\\t\\u0000-\\u001f:*?\"<>|]+", "_")
+            .replaceAll("\\.\\.+", "_")
+            .trim();
+        while (cleaned.startsWith(".")) {
+            cleaned = cleaned.substring(1);
+        }
+        if (cleaned.length() > 140) {
+            cleaned = cleaned.substring(0, 140);
+        }
+        return cleaned.isEmpty() ? "converted-file" : cleaned;
     }
 
     private void openExternalIfSafe(Uri uri) {
@@ -258,17 +294,139 @@ public class MainActivity extends Activity {
         }
     }
 
-    private class NativeBridge {
+    private String jsonResult(boolean ok, String error) {
+        try {
+            JSONObject obj = new JSONObject();
+            obj.put("ok", ok);
+            if (error != null && !error.isEmpty()) {
+                obj.put("error", error);
+            }
+            return obj.toString();
+        } catch (Exception e) {
+            return ok ? "{\"ok\":true}" : "{\"ok\":false,\"error\":\"Save failed\"}";
+        }
+    }
+
+    private class ConvertXAndroidBridge {
+        @JavascriptInterface
+        public String saveFile(String base64Data, String fileName, String mimeType) {
+            if (!isShowingLocalApp) {
+                return jsonResult(false, "Unavailable outside offline app.");
+            }
+            if (base64Data == null || base64Data.isEmpty()) {
+                return jsonResult(false, "Converted file data is empty.");
+            }
+            byte[] bytes;
+            try {
+                bytes = Base64.decode(base64Data, Base64.DEFAULT);
+            } catch (IllegalArgumentException e) {
+                return jsonResult(false, "Invalid converted file encoding.");
+            }
+            if (bytes.length == 0 || bytes.length > MAX_SAVE_BYTES) {
+                return jsonResult(false, "File exceeds the 50 MB Android save limit.");
+            }
+
+            String safeName = sanitizeFileName(fileName);
+            String safeMime = (mimeType != null && !mimeType.trim().isEmpty())
+                ? mimeType.trim()
+                : "application/octet-stream";
+
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ContentResolver resolver = getContentResolver();
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
+                    values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/ConvertX");
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
+
+                    Uri collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+                    Uri itemUri = resolver.insert(collection, values);
+                    if (itemUri == null) {
+                        return jsonResult(false, "Could not create file in Downloads.");
+                    }
+                    try (OutputStream out = resolver.openOutputStream(itemUri)) {
+                        if (out == null) {
+                            resolver.delete(itemUri, null, null);
+                            return jsonResult(false, "Could not open Downloads stream.");
+                        }
+                        out.write(bytes);
+                        out.flush();
+                    }
+                    values.clear();
+                    values.put(MediaStore.Downloads.IS_PENDING, 0);
+                    resolver.update(itemUri, values, null, null);
+                } else {
+                    File downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                    File targetDir = new File(downloads, "ConvertX");
+                    if (!targetDir.exists() && !targetDir.mkdirs()) {
+                        return jsonResult(false, "Could not access Downloads folder.");
+                    }
+                    File outFile = new File(targetDir, safeName);
+                    String canonicalDir = targetDir.getCanonicalPath() + File.separator;
+                    if (!outFile.getCanonicalPath().startsWith(canonicalDir)) {
+                        return jsonResult(false, "Invalid output file name.");
+                    }
+                    try (FileOutputStream out = new FileOutputStream(outFile)) {
+                        out.write(bytes);
+                        out.flush();
+                    }
+                }
+                final String toastName = safeName;
+                runOnUiThread(() ->
+                    Toast.makeText(MainActivity.this, "Saved " + toastName + " to Downloads/ConvertX", Toast.LENGTH_SHORT).show()
+                );
+                return jsonResult(true, null);
+            } catch (Exception e) {
+                return jsonResult(false, "Failed to save file to Downloads.");
+            }
+        }
+
+        @JavascriptInterface
+        public boolean openRemoteServer(String url) {
+            if (!isShowingLocalApp) return false;
+            String normalized = sanitizeHttpsUrl(url);
+            if (normalized == null) return false;
+            runOnUiThread(() -> openRemoteServerInternal(normalized, "/"));
+            return true;
+        }
+
+        @JavascriptInterface
+        public void openReleases() {
+            if (!isShowingLocalApp) return;
+            runOnUiThread(() -> openExternalIfSafe(Uri.parse(RELEASES_URL)));
+        }
+    }
+
+    private class OfflineFallbackBridge {
+        @JavascriptInterface
+        public void openLocalApp() {
+            if (!isShowingOfflinePage) return;
+            runOnUiThread(MainActivity.this::openLocalApp);
+        }
+
         @JavascriptInterface
         public void retry() {
             if (!isShowingOfflinePage) return;
-            runOnUiThread(() -> loadServerPath("/"));
+            runOnUiThread(() -> {
+                if (!remoteUrl.isEmpty()) {
+                    openRemoteServerInternal(remoteUrl, "/");
+                } else {
+                    MainActivity.this.openLocalApp();
+                }
+            });
         }
 
         @JavascriptInterface
         public void openLogin() {
             if (!isShowingOfflinePage) return;
-            runOnUiThread(() -> loadServerPath("/login"));
+            runOnUiThread(() -> {
+                if (!remoteUrl.isEmpty()) {
+                    openRemoteServerInternal(remoteUrl, "/login");
+                } else {
+                    MainActivity.this.openLocalApp();
+                }
+            });
         }
 
         @JavascriptInterface
@@ -276,22 +434,14 @@ public class MainActivity extends Activity {
             if (!isShowingOfflinePage) return false;
             String normalized = sanitizeHttpsUrl(url);
             if (normalized == null) return false;
-            prefs.edit().putString(KEY_SERVER_URL, normalized).apply();
-            runOnUiThread(() -> {
-                setActiveServerUrl(normalized);
-                loadServerPath("/");
-            });
+            runOnUiThread(() -> openRemoteServerInternal(normalized, "/"));
             return true;
         }
 
         @JavascriptInterface
         public void resetServerUrl() {
             if (!isShowingOfflinePage) return;
-            prefs.edit().remove(KEY_SERVER_URL).apply();
-            runOnUiThread(() -> {
-                setActiveServerUrl(BuildConfig.APP_URL);
-                loadServerPath("/");
-            });
+            runOnUiThread(MainActivity.this::openLocalApp);
         }
 
         @JavascriptInterface
@@ -337,18 +487,14 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack() && !isShowingOfflinePage) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
+        if (webView != null && !isShowingLocalApp) {
+            if (webView.canGoBack() && !isShowingOfflinePage) {
+                webView.goBack();
+            } else {
+                openLocalApp();
+            }
+            return;
         }
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle outState) {
-        super.onSaveInstanceState(outState);
-        if (webView != null && !isShowingOfflinePage) {
-            webView.saveState(outState);
-        }
+        super.onBackPressed();
     }
 }

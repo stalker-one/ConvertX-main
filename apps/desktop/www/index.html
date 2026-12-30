@@ -1,0 +1,1874 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#060714" />
+    <title>ConvertX — Offline File Converter</title>
+    <style>
+      :root {
+        --bg: #060714;
+        --bg2: #0b0c22;
+        --surface: rgba(16, 17, 40, 0.92);
+        --panel: rgba(21, 22, 54, 0.72);
+        --line: rgba(148, 163, 255, 0.16);
+        --line-strong: rgba(148, 163, 255, 0.3);
+        --ink: #f4f5ff;
+        --ink2: #a8add4;
+        --muted: #7f85b2;
+        --cyan: #22d3ee;
+        --emerald: #34d399;
+        --rose: #fb7185;
+        --violet: #7c3aed;
+        --grad: linear-gradient(135deg, #7c3aed 0%, #d946ef 52%, #22d3ee 100%);
+        --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      }
+      html.light {
+        --bg: #f4f6fc;
+        --bg2: #eef1fa;
+        --surface: rgba(255, 255, 255, 0.94);
+        --panel: rgba(255, 255, 255, 0.88);
+        --line: rgba(30, 41, 82, 0.12);
+        --line-strong: rgba(30, 41, 82, 0.24);
+        --ink: #0f1229;
+        --ink2: #475073;
+        --muted: #697296;
+        --cyan: #0891b2;
+        --emerald: #059669;
+        --rose: #e11d48;
+        --shadow: 0 14px 36px rgba(15, 23, 42, 0.08);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        font-family: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        color: var(--ink);
+        background:
+          radial-gradient(720px 360px at 50% -8%, rgba(124, 58, 237, 0.24), transparent 65%),
+          radial-gradient(480px 300px at 95% 15%, rgba(34, 211, 238, 0.12), transparent 60%),
+          var(--bg);
+        padding-bottom: 72px;
+      }
+      @media (min-width: 768px) {
+        body {
+          padding-bottom: 0;
+        }
+      }
+      .grad-bg {
+        background: var(--grad);
+        color: #fff;
+      }
+      .grad-text {
+        background: linear-gradient(135deg, #a78bfa 0%, #e879f9 50%, #22d3ee 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .glass {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+      }
+      header.topbar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+        backdrop-filter: blur(18px);
+      }
+      .topbar-inner {
+        max-width: 1152px;
+        margin: 0 auto;
+        height: 64px;
+        padding: 0 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-weight: 800;
+        font-size: 18px;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+        background: none;
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .logo {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        display: grid;
+        place-items: center;
+        box-shadow: 0 8px 20px rgba(124, 58, 237, 0.35);
+      }
+      nav.desktop-nav {
+        display: none;
+        align-items: center;
+        gap: 6px;
+      }
+      @media (min-width: 768px) {
+        nav.desktop-nav {
+          display: flex;
+        }
+      }
+      .nav-btn {
+        background: transparent;
+        border: 1px solid transparent;
+        color: var(--ink2);
+        font-size: 13px;
+        font-weight: 600;
+        padding: 8px 14px;
+        border-radius: 10px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.15s ease;
+      }
+      .nav-btn:hover {
+        color: var(--ink);
+        background: rgba(148, 163, 255, 0.08);
+      }
+      .nav-btn.active {
+        color: #fff;
+        background: var(--grad);
+        box-shadow: 0 6px 18px rgba(124, 58, 237, 0.32);
+      }
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .pill-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--emerald);
+        background: rgba(52, 211, 153, 0.12);
+        border: 1px solid rgba(52, 211, 153, 0.3);
+        white-space: nowrap;
+      }
+      .pill-status::before {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--emerald);
+      }
+      .icon-btn {
+        height: 36px;
+        padding: 0 10px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.04);
+        color: var(--ink);
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .icon-btn:hover {
+        border-color: var(--line-strong);
+      }
+      main.container {
+        width: 100%;
+        max-width: 1152px;
+        margin: 0 auto;
+        padding: 20px 16px 36px;
+        flex: 1;
+      }
+      @media (min-width: 640px) {
+        main.container {
+          padding: 32px 24px 48px;
+        }
+      }
+      .view {
+        display: none;
+        flex-direction: column;
+        gap: 20px;
+      }
+      .view.active {
+        display: flex;
+      }
+      .view-header {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      @media (min-width: 640px) {
+        .view-header {
+          flex-direction: row;
+          align-items: flex-end;
+          justify-content: space-between;
+        }
+      }
+      .view-header h1 {
+        margin: 0;
+        font-size: 26px;
+        line-height: 1.15;
+        letter-spacing: -0.025em;
+      }
+      @media (min-width: 640px) {
+        .view-header h1 {
+          font-size: 32px;
+        }
+      }
+      .subtitle {
+        margin: 4px 0 0;
+        font-size: 13px;
+        color: var(--ink2);
+        line-height: 1.45;
+      }
+      .kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+      @media (min-width: 1024px) {
+        .kpi-grid {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 16px;
+        }
+      }
+      .kpi-card {
+        border-radius: 18px;
+        padding: 16px;
+        box-shadow: var(--shadow);
+      }
+      .kpi-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+      }
+      .kpi-val {
+        margin-top: 6px;
+        font-size: 26px;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+      }
+      .kpi-sub {
+        margin-top: 2px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .panel {
+        border-radius: 22px;
+        padding: 18px;
+        box-shadow: var(--shadow);
+      }
+      @media (min-width: 640px) {
+        .panel {
+          padding: 24px;
+        }
+      }
+      .btn-primary {
+        background: var(--grad);
+        color: #fff;
+        border: 0;
+        border-radius: 12px;
+        padding: 11px 18px;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        box-shadow: 0 8px 22px rgba(124, 58, 237, 0.3);
+      }
+      .btn-primary:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .btn-secondary {
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 10px 16px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+      .btn-secondary:hover {
+        border-color: var(--line-strong);
+      }
+      .btn-danger {
+        color: var(--rose);
+        border-color: rgba(251, 113, 133, 0.3);
+      }
+      .input,
+      .select {
+        width: 100%;
+        height: 42px;
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: rgba(6, 7, 20, 0.65);
+        color: var(--ink);
+        padding: 0 12px;
+        font-size: 13px;
+        outline: none;
+      }
+      html.light .input,
+      html.light .select {
+        background: #ffffff;
+      }
+      .input:focus,
+      .select:focus {
+        border-color: rgba(34, 211, 238, 0.7);
+      }
+      .preset-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .chip {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: rgba(6, 7, 20, 0.55);
+        overflow: hidden;
+        font-size: 12px;
+      }
+      html.light .chip {
+        background: #f1f5f9;
+      }
+      .chip.active {
+        border-color: var(--cyan);
+        background: rgba(124, 58, 237, 0.22);
+      }
+      .chip button {
+        background: none;
+        border: 0;
+        color: var(--ink);
+        padding: 6px 11px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .chip button.del {
+        padding: 6px 9px;
+        border-left: 1px solid var(--line);
+        color: var(--muted);
+      }
+      .chip button.del:hover {
+        color: var(--rose);
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .dropzone {
+        position: relative;
+        border: 2px dashed rgba(167, 139, 250, 0.45);
+        background: rgba(124, 58, 237, 0.06);
+        border-radius: 20px;
+        padding: 36px 20px;
+        text-align: center;
+        cursor: pointer;
+        transition: border-color 0.15s, background 0.15s;
+      }
+      .dropzone.dragover {
+        border-color: var(--cyan);
+        background: rgba(34, 211, 238, 0.1);
+      }
+      .dropzone input[type="file"] {
+        position: absolute;
+        inset: 0;
+        opacity: 0;
+        cursor: pointer;
+        width: 100%;
+        height: 100%;
+      }
+      .controls-row {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      @media (min-width: 640px) {
+        .controls-row {
+          grid-template-columns: 1fr 140px auto;
+          align-items: end;
+        }
+      }
+      .field-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+      .tools-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      @media (min-width: 640px) {
+        .tools-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (min-width: 1024px) {
+        .tools-grid {
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
+      }
+      .tool-card {
+        text-align: left;
+        border-radius: 18px;
+        padding: 16px;
+        cursor: pointer;
+        color: var(--ink);
+        transition: transform 0.12s ease, border-color 0.12s ease;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .tool-card:hover {
+        transform: translateY(-2px);
+        border-color: rgba(167, 139, 250, 0.6);
+      }
+      .badge-fmt {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 7px;
+        border-radius: 6px;
+        font-size: 10px;
+        font-weight: 800;
+        color: #fff;
+        font-family: ui-monospace, monospace;
+        text-transform: uppercase;
+      }
+      .badge-mode {
+        font-size: 10px;
+        font-weight: 700;
+        color: var(--emerald);
+        font-family: ui-monospace, monospace;
+      }
+      .badge-mode.opt {
+        color: var(--muted);
+      }
+      .table-wrap {
+        width: 100%;
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        min-width: 560px;
+        border-collapse: collapse;
+        text-align: left;
+        font-size: 13px;
+      }
+      th {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--line);
+      }
+      td {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: middle;
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      .status-pill {
+        display: inline-flex;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+      }
+      .status-ok {
+        color: var(--emerald);
+        background: rgba(52, 211, 153, 0.14);
+      }
+      .status-err {
+        color: var(--rose);
+        background: rgba(251, 113, 133, 0.14);
+      }
+      .banner {
+        border-radius: 12px;
+        padding: 10px 14px;
+        font-size: 13px;
+        font-weight: 500;
+        display: none;
+      }
+      .banner.show {
+        display: block;
+      }
+      .banner.ok {
+        background: rgba(52, 211, 153, 0.14);
+        border: 1px solid rgba(52, 211, 153, 0.35);
+        color: var(--emerald);
+      }
+      .banner.err {
+        background: rgba(251, 113, 133, 0.12);
+        border: 1px solid rgba(251, 113, 133, 0.35);
+        color: var(--rose);
+      }
+      .charts-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      @media (min-width: 1024px) {
+        .charts-grid {
+          grid-template-columns: 2fr 1fr;
+        }
+      }
+      .account-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 16px;
+      }
+      @media (min-width: 768px) {
+        .account-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      nav.bottom-nav {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 50;
+        height: 64px;
+        background: var(--surface);
+        border-top: 1px solid var(--line);
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
+        backdrop-filter: blur(18px);
+      }
+      @media (min-width: 768px) {
+        nav.bottom-nav {
+          display: none;
+        }
+      }
+      .bnav-btn {
+        background: none;
+        border: 0;
+        color: var(--muted);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        font-size: 10px;
+        font-weight: 700;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      .bnav-btn.active {
+        color: var(--cyan);
+        background: rgba(34, 211, 238, 0.1);
+      }
+      .bar-row {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 8px;
+        align-items: end;
+        height: 180px;
+        padding-top: 16px;
+      }
+      .bar-col {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        height: 100%;
+        justify-content: flex-end;
+      }
+      .bar-pair {
+        display: flex;
+        gap: 3px;
+        align-items: flex-end;
+        height: 140px;
+      }
+      .bar {
+        width: 10px;
+        min-height: 4px;
+        border-radius: 4px 4px 0 0;
+      }
+      .bar.ok {
+        background: var(--cyan);
+      }
+      .bar.err {
+        background: var(--rose);
+      }
+      .bar-label {
+        font-size: 10px;
+        color: var(--muted);
+      }
+      .hidden {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button type="button" class="brand" data-nav="convert">
+          <span class="logo grad-bg" aria-hidden="true">
+            <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+            </svg>
+          </span>
+          <span>Convert<span class="grad-text">X</span></span>
+        </button>
+
+        <nav class="desktop-nav" aria-label="Main navigation">
+          <button type="button" class="nav-btn active" data-nav="convert">Convert</button>
+          <button type="button" class="nav-btn" data-nav="tools">Tools</button>
+          <button type="button" class="nav-btn" data-nav="history">History</button>
+          <button type="button" class="nav-btn" data-nav="stats">Analytics</button>
+          <button type="button" class="nav-btn" data-nav="account">Account</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <span class="pill-status" id="engine-badge">Offline Ready</span>
+          <button type="button" class="icon-btn" id="theme-btn" aria-label="Toggle theme">Theme</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- CONVERT VIEW -->
+      <section class="view active" id="view-convert">
+        <div class="view-header">
+          <div>
+            <h1>Convert files <span class="grad-text">on-device</span></h1>
+            <p class="subtitle">
+              Runs locally inside this app — no website URL or internet required for images, PDF, text, Markdown, HTML, CSV, and JSON.
+            </p>
+          </div>
+          <span id="signed-in-chip" class="subtitle" style="font-weight:600">Guest mode</span>
+        </div>
+
+        <div class="panel glass" style="display:flex;flex-direction:column;gap:18px">
+          <!-- Saved Presets -->
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px">
+              <span class="field-label" style="margin:0">Saved presets</span>
+              <button type="button" class="icon-btn" id="preset-toggle-btn">+ Save current preset</button>
+            </div>
+            <form id="preset-form" class="hidden" style="display:flex;flex-wrap:wrap;gap:8px">
+              <input id="preset-name" class="input" style="flex:1;min-width:180px" maxlength="40" placeholder="Preset name (e.g. WebP Small, Notes PDF)" />
+              <button type="submit" class="btn-primary">Save</button>
+              <button type="button" class="btn-secondary" id="preset-cancel">Cancel</button>
+            </form>
+            <div id="preset-bar" class="preset-bar"></div>
+          </div>
+
+          <div id="convert-banner" class="banner" role="status"></div>
+
+          <!-- Dropzone -->
+          <div id="dropzone" class="dropzone">
+            <div class="logo grad-bg" style="width:48px;height:48px;margin:0 auto 12px;border-radius:16px">
+              <svg width="22" height="22" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+              </svg>
+            </div>
+            <div style="font-size:16px;font-weight:700">Choose files or drag and drop</div>
+            <div id="dropzone-hint" class="subtitle" style="margin-top:4px">
+              Images (PNG, JPG, WebP, GIF, BMP, SVG), PDF, TXT, Markdown, HTML, CSV, JSON — plus local FFmpeg/ImageMagick on Desktop
+            </div>
+            <input id="file-input" type="file" multiple aria-label="Select files to convert" />
+          </div>
+
+          <!-- Selected Files Queue -->
+          <div id="queue-wrap" class="hidden table-wrap glass" style="border-radius:14px">
+            <table style="min-width:340px">
+              <thead>
+                <tr>
+                  <th>File</th>
+                  <th>Size</th>
+                  <th style="text-align:right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="queue-body"></tbody>
+            </table>
+          </div>
+
+          <!-- Controls -->
+          <div class="controls-row">
+            <div>
+              <label class="field-label" for="target-format">Output format</label>
+              <select id="target-format" class="select"></select>
+            </div>
+            <div>
+              <label class="field-label" for="quality-select">Image quality</label>
+              <select id="quality-select" class="select">
+                <option value="0.92" selected>High (92%)</option>
+                <option value="0.8">Balanced (80%)</option>
+                <option value="0.65">Small (65%)</option>
+                <option value="1">Max (100%)</option>
+              </select>
+            </div>
+            <button type="button" id="convert-btn" class="btn-primary" style="height:42px;min-width:150px" disabled>
+              Convert Files
+            </button>
+          </div>
+
+          <!-- Output Results -->
+          <div id="results-wrap" class="hidden" style="display:flex;flex-direction:column;gap:10px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+              <span class="field-label" style="margin:0">Converted outputs</span>
+              <button type="button" class="icon-btn" id="clear-results-btn">Clear</button>
+            </div>
+            <div class="table-wrap glass" style="border-radius:14px">
+              <table style="min-width:380px">
+                <thead>
+                  <tr>
+                    <th>Output file</th>
+                    <th>Status</th>
+                    <th style="text-align:right">Save</th>
+                  </tr>
+                </thead>
+                <tbody id="results-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TOOLS VIEW -->
+      <section class="view" id="view-tools">
+        <div class="view-header">
+          <div>
+            <h1>Conversion <span class="grad-text">tools</span></h1>
+            <p class="subtitle">Tap any tool card to load it straight into the local converter.</p>
+          </div>
+          <input id="tool-search" class="input" style="max-width:280px" type="search" placeholder="Search e.g. png to pdf, csv, mp4..." />
+        </div>
+        <div id="tools-filter" class="preset-bar"></div>
+        <div id="tools-grid" class="tools-grid"></div>
+      </section>
+
+      <!-- HISTORY VIEW -->
+      <section class="view" id="view-history">
+        <div class="view-header">
+          <div>
+            <h1>Conversion <span class="grad-text">history</span></h1>
+            <p class="subtitle">Saved locally on this device. Works offline with zero cloud dependency.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-secondary btn-danger" id="clear-history-btn">Clear history</button>
+            <button type="button" class="btn-primary" data-nav="convert">New conversion</button>
+          </div>
+        </div>
+        <div class="kpi-grid" id="history-kpis"></div>
+        <div class="panel glass" style="padding:0;overflow:hidden">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Input</th>
+                  <th>Output</th>
+                  <th>Engine</th>
+                  <th>Status</th>
+                  <th style="text-align:right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="history-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ANALYTICS VIEW -->
+      <section class="view" id="view-stats">
+        <div class="view-header">
+          <div>
+            <h1>Conversion <span class="grad-text">analytics</span></h1>
+            <p class="subtitle">Live on-device stats for succeeded and failed conversions.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-secondary" id="export-csv-btn">Export CSV</button>
+            <button type="button" class="btn-primary" data-nav="convert">Convert File</button>
+          </div>
+        </div>
+        <div class="kpi-grid" id="stats-kpis"></div>
+        <div class="charts-grid">
+          <div class="panel glass">
+            <div style="font-size:15px;font-weight:700">Successful vs Failed (Last 7 Days)</div>
+            <p class="subtitle">Counts recorded locally on this device.</p>
+            <div id="stats-chart" class="bar-row"></div>
+          </div>
+          <div class="panel glass">
+            <div style="font-size:15px;font-weight:700">Top Output Formats</div>
+            <p class="subtitle">Most used conversion targets.</p>
+            <div id="stats-formats" style="margin-top:14px;display:flex;flex-direction:column;gap:10px"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ACCOUNT & SETTINGS VIEW -->
+      <section class="view" id="view-account">
+        <div class="view-header">
+          <div>
+            <h1>Account &amp; <span class="grad-text">settings</span></h1>
+            <p class="subtitle">Manage your local app profile, detected engines, and optional cloud server.</p>
+          </div>
+        </div>
+        <div class="account-grid">
+          <div class="panel glass" style="display:flex;flex-direction:column;gap:14px">
+            <div style="font-size:16px;font-weight:700">Local Profile &amp; Sign In</div>
+            <div id="auth-banner" class="banner" role="status"></div>
+            <div id="auth-signed-in" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+              <p class="subtitle" style="margin:0">Signed in locally as <strong id="auth-email-label" style="color:var(--ink)"></strong>.</p>
+              <button type="button" id="logout-btn" class="btn-secondary btn-danger">Sign out</button>
+            </div>
+            <form id="auth-form" style="display:flex;flex-direction:column;gap:12px">
+              <div>
+                <label class="field-label" for="auth-email">Email</label>
+                <input id="auth-email" type="email" class="input" placeholder="you@example.com" required />
+              </div>
+              <div>
+                <label class="field-label" for="auth-pass">Password</label>
+                <input id="auth-pass" type="password" class="input" placeholder="At least 6 characters" minlength="6" required />
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <button type="submit" class="btn-primary" id="login-submit">Sign in</button>
+                <button type="button" class="btn-secondary" id="register-submit">Create account</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel glass" style="display:flex;flex-direction:column;gap:14px">
+            <div style="font-size:16px;font-weight:700">App Engines &amp; Optional Server</div>
+            <div id="engines-status" style="display:flex;flex-direction:column;gap:8px;font-size:13px"></div>
+            <div style="border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:10px">
+              <label class="field-label" for="remote-url">Optional Remote Server URL (not required)</label>
+              <input id="remote-url" type="url" class="input" placeholder="https://your-convertx-server.example.com" />
+              <div id="remote-banner" class="banner"></div>
+              <div style="display:flex;flex-wrap:wrap;gap:8px">
+                <button type="button" class="btn-secondary" id="open-remote-btn">Open Remote Server</button>
+                <button type="button" class="btn-secondary" id="releases-btn">Check Releases</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Mobile navigation">
+      <button type="button" class="bnav-btn active" data-nav="convert">
+        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"/></svg>
+        <span>Convert</span>
+      </button>
+      <button type="button" class="bnav-btn" data-nav="tools">
+        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+        <span>Tools</span>
+      </button>
+      <button type="button" class="bnav-btn" data-nav="history">
+        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        <span>History</span>
+      </button>
+      <button type="button" class="bnav-btn" data-nav="stats">
+        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+        <span>Stats</span>
+      </button>
+      <button type="button" class="bnav-btn" data-nav="account">
+        <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z"/></svg>
+        <span>Account</span>
+      </button>
+    </nav>
+
+    <script>
+      (function () {
+        const FORMAT_COLORS = {
+          pdf: "#e11d48", png: "#0284c7", jpg: "#0891b2", jpeg: "#0891b2", webp: "#0d9488",
+          gif: "#c026d3", bmp: "#475569", svg: "#f97316", ico: "#6366f1", tiff: "#0ea5e9",
+          mp4: "#7c3aed", webm: "#9333ea", mov: "#6d28d9", mkv: "#5b21b6", avi: "#7e22ce",
+          mp3: "#d97706", wav: "#b45309", m4a: "#ca8a04", flac: "#059669", ogg: "#16a34a",
+          aac: "#ea580c", opus: "#0f766e", txt: "#64748b", md: "#3b82f6", html: "#ea580c",
+          csv: "#16a34a", json: "#eab308",
+        };
+        const getColor = (ext) => FORMAT_COLORS[(ext || "").toLowerCase()] || "#6366f1";
+        const desktop = window.convertxDesktop || null;
+        const android = window.ConvertXAndroid || null;
+        let nativeInfo = { platform: android ? "android" : desktop ? "desktop" : "web", engines: { ffmpeg: false, imagemagick: false } };
+
+        const STORE_HISTORY = "cx-app-history-v1";
+        const STORE_PRESETS = "cx-app-presets-v1";
+        const STORE_USERS = "cx-app-users-v1";
+        const STORE_SESSION = "cx-app-session-v1";
+        const STORE_THEME = "cx-theme";
+
+        const DEFAULT_PRESETS = [
+          { id: "p-png-jpg", name: "PNG → JPG", from: "png", to: "jpg", builtIn: true },
+          { id: "p-img-pdf", name: "Image → PDF", from: "png", to: "pdf", builtIn: true },
+          { id: "p-md-html", name: "MD → HTML", from: "md", to: "html", builtIn: true },
+          { id: "p-csv-json", name: "CSV → JSON", from: "csv", to: "json", builtIn: true },
+          { id: "p-mp4-gif", name: "MP4 → GIF", from: "mp4", to: "gif", builtIn: true },
+        ];
+
+        const BUILTIN_IMAGE_INPUTS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "avif"]);
+        const BUILTIN_IMAGE_OUTPUTS = ["png", "jpg", "webp", "pdf", "ico", "bmp"];
+        const TEXT_MAP = {
+          txt: ["pdf", "html"],
+          md: ["html", "txt", "pdf"],
+          markdown: ["html", "txt", "pdf"],
+          html: ["txt"],
+          htm: ["txt"],
+          csv: ["json", "html"],
+          json: ["csv", "html", "txt"],
+        };
+        const VIDEO_EXTS = new Set(["mp4", "mov", "webm", "mkv", "avi", "flv", "wmv", "mpeg", "mpg", "m4v", "3gp", "ts", "ogv", "vob"]);
+        const AUDIO_EXTS = new Set(["mp3", "wav", "m4a", "flac", "ogg", "aac", "wma", "opus", "aiff", "ac3", "mp2", "oga"]);
+
+        const TOOL_CATALOG = [
+          { from: "png", to: "jpg", cat: "image", desc: "Compress PNG into lightweight JPG on-device." },
+          { from: "jpg", to: "png", cat: "image", desc: "Convert JPG photo to lossless PNG on-device." },
+          { from: "webp", to: "png", cat: "image", desc: "Turn WebP into widely supported PNG." },
+          { from: "png", to: "webp", cat: "image", desc: "Shrink images into modern WebP format." },
+          { from: "jpg", to: "webp", cat: "image", desc: "Optimize photos for web and sharing." },
+          { from: "png", to: "pdf", cat: "pdf", desc: "Wrap PNG artwork into a crisp PDF file." },
+          { from: "jpg", to: "pdf", cat: "pdf", desc: "Save photos and scans as a PDF document." },
+          { from: "webp", to: "pdf", cat: "pdf", desc: "Export WebP images straight to PDF." },
+          { from: "png", to: "ico", cat: "image", desc: "Create a Windows/browser favicon .ICO file." },
+          { from: "svg", to: "png", cat: "image", desc: "Rasterize vector SVG into crisp PNG." },
+          { from: "svg", to: "jpg", cat: "image", desc: "Export vector SVG as a JPG image." },
+          { from: "gif", to: "png", cat: "image", desc: "Save the first frame of a GIF as PNG." },
+          { from: "bmp", to: "png", cat: "image", desc: "Convert uncompressed BMP to compact PNG." },
+          { from: "txt", to: "pdf", cat: "pdf", desc: "Turn plain text notes into paginated PDF." },
+          { from: "txt", to: "html", cat: "doc", desc: "Wrap text notes in a clean HTML page." },
+          { from: "md", to: "html", cat: "doc", desc: "Render Markdown into styled HTML." },
+          { from: "md", to: "txt", cat: "doc", desc: "Strip Markdown syntax into plain text." },
+          { from: "md", to: "pdf", cat: "pdf", desc: "Export Markdown notes straight to PDF." },
+          { from: "html", to: "txt", cat: "doc", desc: "Extract readable plain text from HTML." },
+          { from: "csv", to: "json", cat: "data", desc: "Convert CSV spreadsheets to JSON arrays." },
+          { from: "csv", to: "html", cat: "data", desc: "Render CSV rows as a styled HTML table." },
+          { from: "json", to: "csv", cat: "data", desc: "Flatten JSON records into CSV format." },
+          { from: "json", to: "html", cat: "data", desc: "Display JSON arrays as an HTML table." },
+          { from: "json", to: "txt", cat: "data", desc: "Pretty-print JSON into formatted text." },
+          { from: "mp4", to: "webm", cat: "video", desc: "Convert MP4 recordings into WebM (local FFmpeg)." },
+          { from: "mp4", to: "gif", cat: "video", desc: "Turn short MP4 clips into animated GIFs (local FFmpeg)." },
+          { from: "mp4", to: "mp3", cat: "audio", desc: "Extract MP3 audio track from MP4 (local FFmpeg)." },
+          { from: "mov", to: "mp4", cat: "video", desc: "Convert QuickTime MOV to MP4 (local FFmpeg)." },
+          { from: "webm", to: "mp4", cat: "video", desc: "Convert WebM recordings to MP4 (local FFmpeg)." },
+          { from: "wav", to: "mp3", cat: "audio", desc: "Compress WAV audio to MP3 (local FFmpeg)." },
+          { from: "m4a", to: "mp3", cat: "audio", desc: "Convert voice memos to MP3 (local FFmpeg)." },
+          { from: "mp4", to: "wav", cat: "audio", desc: "Extract uncompressed WAV audio (local FFmpeg)." },
+        ];
+
+        let queuedFiles = [];
+        let convertedItems = [];
+        let activePresetId = null;
+        let activeToolCat = "all";
+        const sessionBlobs = new Map();
+
+        const readJson = (key, fallback) => {
+          try {
+            const raw = localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : fallback;
+          } catch {
+            return fallback;
+          }
+        };
+        const writeJson = (key, value) => {
+          try {
+            localStorage.setItem(key, JSON.stringify(value));
+          } catch {}
+        };
+        const extOf = (name) => {
+          const i = name.lastIndexOf(".");
+          return i >= 0 ? name.slice(i + 1).toLowerCase() : "";
+        };
+        const stemOf = (name) => {
+          const i = name.lastIndexOf(".");
+          return i > 0 ? name.slice(0, i) : name;
+        };
+        const fmtSize = (bytes) =>
+          bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(2)} MB` : `${(bytes / 1024).toFixed(1)} KB`;
+        const sanitizeName = (name) =>
+          String(name || "converted").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").slice(0, 140) || "converted";
+
+        const showBanner = (id, msg, isErr) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.textContent = msg;
+          el.className = `banner show ${isErr ? "err" : "ok"}`;
+        };
+        const hideBanner = (id) => {
+          const el = document.getElementById(id);
+          if (el) el.className = "banner";
+        };
+
+        // Theme
+        const applyTheme = (mode) => {
+          document.documentElement.classList.toggle("light", mode === "light");
+          document.documentElement.classList.toggle("dark", mode !== "light");
+          localStorage.setItem(STORE_THEME, mode);
+        };
+        applyTheme(localStorage.getItem(STORE_THEME) === "light" ? "light" : "dark");
+        document.getElementById("theme-btn").addEventListener("click", () => {
+          applyTheme(document.documentElement.classList.contains("light") ? "dark" : "light");
+        });
+
+        // Navigation
+        const switchView = (name) => {
+          document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${name}`));
+          document.querySelectorAll("[data-nav]").forEach((b) => {
+            if (b.classList.contains("brand")) return;
+            b.classList.toggle("active", b.getAttribute("data-nav") === name);
+          });
+          if (name === "history") renderHistory();
+          if (name === "stats") renderStats();
+          if (name === "tools") renderTools();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+        document.querySelectorAll("[data-nav]").forEach((btn) => {
+          btn.addEventListener("click", () => switchView(btn.getAttribute("data-nav")));
+        });
+
+        // Helpers: Base64 <-> Uint8Array
+        const bytesToBase64 = (bytes) => {
+          let bin = "";
+          const chunk = 0x8000;
+          for (let i = 0; i < bytes.length; i += chunk) {
+            bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+          }
+          return btoa(bin);
+        };
+        const base64ToBytes = (b64) => {
+          const bin = atob(b64);
+          const out = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+          return out;
+        };
+        const blobToBytes = async (blob) => new Uint8Array(await blob.arrayBuffer());
+
+        // Real pure-JS PDF 1.4 builders (no external libs)
+        const buildTextPdfBytes = (text) => {
+          const enc = new TextEncoder();
+          const esc = (s) => s.replace(/[^\x20-\x7E]/g, " ").replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+          const rawLines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+          const lines = [];
+          for (const rl of rawLines) {
+            if (!rl.trim()) { lines.push(""); continue; }
+            let cur = "";
+            for (const w of rl.split(/\s+/)) {
+              const cand = cur ? `${cur} ${w}` : w;
+              if (cand.length > 82) { if (cur) lines.push(cur); cur = w; } else cur = cand;
+            }
+            if (cur) lines.push(cur);
+          }
+          const perPage = 42;
+          const pages = [];
+          for (let i = 0; i < Math.max(1, lines.length); i += perPage) pages.push(lines.slice(i, i + perPage));
+          const objects = [];
+          const addObj = (body) => { objects.push(body); return objects.length; };
+          const fontId = addObj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+          const pageIds = [];
+          const pagesIdPlaceholder = objects.length + 1;
+          objects.push(""); // reserved for Pages
+          for (const pgLines of pages) {
+            const streamOps = ["BT", "/F1 11 Tf", "50 742 Td", "16 TL"];
+            for (const l of pgLines) {
+              streamOps.push(`(${esc(l)}) Tj`, "T*");
+            }
+            streamOps.push("ET");
+            const stream = streamOps.join("\n");
+            const contentId = addObj(`<< /Length ${enc.encode(stream).length} >>\nstream\n${stream}\nendstream`);
+            const pageId = addObj(`<< /Type /Page /Parent ${pagesIdPlaceholder} 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 ${fontId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+            pageIds.push(pageId);
+          }
+          objects[pagesIdPlaceholder - 1] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pageIds.length} >>`;
+          const catalogId = addObj(`<< /Type /Catalog /Pages ${pagesIdPlaceholder} 0 R >>`);
+          return assemblePdf(objects, catalogId);
+        };
+
+        const buildJpegPdfBytes = (jpegBytes, width, height) => {
+          const objects = [];
+          const addObj = (val) => { objects.push(val); return objects.length; };
+          const enc = new TextEncoder();
+          const imgHeader = enc.encode(`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`);
+          const imgFooter = enc.encode("\nendstream");
+          const imgObj = new Uint8Array(imgHeader.length + jpegBytes.length + imgFooter.length);
+          imgObj.set(imgHeader, 0); imgObj.set(jpegBytes, imgHeader.length); imgObj.set(imgFooter, imgHeader.length + jpegBytes.length);
+          const imgId = addObj(imgObj);
+          const content = `q\n${width} 0 0 ${height} 0 0 cm\n/Im0 Do\nQ`;
+          const contentId = addObj(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+          const pageId = addObj(`<< /Type /Page /Parent 4 0 R /MediaBox [0 0 ${width} ${height}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>`);
+          addObj(`<< /Type /Pages /Kids [${pageId} 0 R] /Count 1 >>`);
+          const catalogId = addObj(`<< /Type /Catalog /Pages 4 0 R >>`);
+          return assemblePdf(objects, catalogId);
+        };
+
+        const assemblePdf = (objects, catalogId) => {
+          const enc = new TextEncoder();
+          const parts = [enc.encode("%PDF-1.4\n")];
+          const offsets = [0];
+          let pos = parts[0].length;
+          for (let i = 0; i < objects.length; i++) {
+            offsets.push(pos);
+            const head = enc.encode(`${i + 1} 0 obj\n`);
+            const body = objects[i] instanceof Uint8Array ? objects[i] : enc.encode(String(objects[i]));
+            const tail = enc.encode("\nendobj\n");
+            parts.push(head, body, tail);
+            pos += head.length + body.length + tail.length;
+          }
+          const xrefStart = pos;
+          let xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+          for (let i = 1; i < offsets.length; i++) {
+            xref += `${String(offsets[i]).padStart(10, "0")} 00000 n \n`;
+          }
+          xref += `trailer\n<< /Size ${objects.length + 1} /Root ${catalogId} 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`;
+          parts.push(enc.encode(xref));
+          const out = new Uint8Array(parts.reduce((s, p) => s + p.length, 0));
+          let cursor = 0;
+          for (const p of parts) { out.set(p, cursor); cursor += p.length; }
+          return out;
+        };
+
+        // PNG -> minimal valid single-image ICO binary
+        const buildIcoFromPngBytes = (pngBytes, size) => {
+          const header = new Uint8Array(22);
+          const view = new DataView(header.buffer);
+          view.setUint16(0, 0, true);
+          view.setUint16(2, 1, true);
+          view.setUint16(4, 1, true);
+          header[6] = size >= 256 ? 0 : size;
+          header[7] = size >= 256 ? 0 : size;
+          header[8] = 0; header[9] = 0;
+          view.setUint16(10, 1, true);
+          view.setUint16(12, 32, true);
+          view.setUint32(14, pngBytes.length, true);
+          view.setUint32(18, 22, true);
+          const out = new Uint8Array(22 + pngBytes.length);
+          out.set(header, 0); out.set(pngBytes, 22);
+          return out;
+        };
+
+        // Uncompressed 24-bit BMP builder
+        const canvasToBmpBytes = (canvas) => {
+          const w = canvas.width, h = canvas.height;
+          const img = canvas.getContext("2d").getImageData(0, 0, w, h).data;
+          const rowSize = Math.floor((24 * w + 31) / 32) * 4;
+          const pixelSize = rowSize * h;
+          const out = new Uint8Array(54 + pixelSize);
+          const dv = new DataView(out.buffer);
+          out[0] = 0x42; out[1] = 0x4d;
+          dv.setUint32(2, 54 + pixelSize, true);
+          dv.setUint32(10, 54, true);
+          dv.setUint32(14, 40, true);
+          dv.setInt32(18, w, true);
+          dv.setInt32(22, h, true);
+          dv.setUint16(26, 1, true);
+          dv.setUint16(28, 24, true);
+          dv.setUint32(34, pixelSize, true);
+          for (let y = 0; y < h; y++) {
+            const dstRow = 54 + (h - 1 - y) * rowSize;
+            for (let x = 0; x < w; x++) {
+              const s = (y * w + x) * 4;
+              out[dstRow + x * 3] = img[s + 2];
+              out[dstRow + x * 3 + 1] = img[s + 1];
+              out[dstRow + x * 3 + 2] = img[s];
+            }
+          }
+          return out;
+        };
+
+        const loadImageFromFile = (file) =>
+          new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(file);
+            const img = new Image();
+            img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+            img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Could not decode image file.")); };
+            img.src = url;
+          });
+
+        const canvasToBlob = (canvas, mime, q) =>
+          new Promise((resolve, reject) => {
+            canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Format not supported by this device."))), mime, q);
+          });
+
+        // Text helpers
+        const escHtml = (s) =>
+          String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+        const wrapHtml = (title, body) =>
+          `<!doctype html><html><head><meta charset="utf-8"><title>${escHtml(title)}</title><style>body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem;line-height:1.6}table{border-collapse:collapse;width:100%}th,td{border:1px solid #cbd5e1;padding:6px 10px;text-align:left}pre,code{background:#f1f5f9;border-radius:4px;padding:2px 5px}</style></head><body>${body}</body></html>`;
+        const mdToHtml = (md) => {
+          const lines = md.replace(/\r\n/g, "\n").split("\n");
+          const out = [];
+          let inCode = false;
+          for (const line of lines) {
+            if (line.startsWith("```")) { out.push(inCode ? "</code></pre>" : "<pre><code>"); inCode = !inCode; continue; }
+            if (inCode) { out.push(escHtml(line)); continue; }
+            const inline = (t) => escHtml(t).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/\*([^*]+)\*/g, "<em>$1</em>").replace(/`([^`]+)`/g, "<code>$1</code>");
+            const h = line.match(/^(#{1,6})\s+(.*)$/);
+            if (h) out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`);
+            else if (line.trim()) out.push(`<p>${inline(line)}</p>`);
+          }
+          if (inCode) out.push("</code></pre>");
+          return out.join("\n");
+        };
+        const parseCsv = (txt) => {
+          const rows = []; let row = [], cell = "", q = false;
+          for (let i = 0; i < txt.length; i++) {
+            const c = txt[i], n = txt[i + 1];
+            if (q) { if (c === '"' && n === '"') { cell += '"'; i++; } else if (c === '"') q = false; else cell += c; }
+            else if (c === '"') q = true;
+            else if (c === ",") { row.push(cell); cell = ""; }
+            else if (c === "\n" || (c === "\r" && n === "\n")) { if (c === "\r") i++; row.push(cell); if (row.some(Boolean)) rows.push(row); row = []; cell = ""; }
+            else cell += c;
+          }
+          row.push(cell); if (row.some(Boolean)) rows.push(row);
+          return rows;
+        };
+        const csvEsc = (v) => { const s = v == null ? "" : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+        const convertLocally = async (file, to, quality) => {
+          const from = extOf(file.name);
+          const outName = sanitizeName(`${stemOf(file.name)}.${to}`);
+
+          // On-device image conversion
+          if (BUILTIN_IMAGE_INPUTS.has(from) && BUILTIN_IMAGE_OUTPUTS.includes(to)) {
+            const img = await loadImageFromFile(file);
+            const canvas = document.createElement("canvas");
+            let w = img.naturalWidth || img.width || 512;
+            let h = img.naturalHeight || img.height || 512;
+            if (to === "ico") {
+              const side = Math.min(256, Math.max(w, h));
+              w = side; h = side;
+            }
+            canvas.width = w; canvas.height = h;
+            const ctx = canvas.getContext("2d");
+            if (to === "jpg" || to === "pdf" || to === "bmp") {
+              ctx.fillStyle = "#ffffff";
+              ctx.fillRect(0, 0, w, h);
+            }
+            ctx.drawImage(img, 0, 0, w, h);
+            if (to === "bmp") {
+              const bytes = canvasToBmpBytes(canvas);
+              return { blob: new Blob([bytes], { type: "image/bmp" }), fileName: outName, mime: "image/bmp", engine: "On-device" };
+            }
+            if (to === "ico") {
+              const pngBlob = await canvasToBlob(canvas, "image/png", 1);
+              const bytes = buildIcoFromPngBytes(await blobToBytes(pngBlob), w);
+              return { blob: new Blob([bytes], { type: "image/x-icon" }), fileName: outName, mime: "image/x-icon", engine: "On-device" };
+            }
+            if (to === "pdf") {
+              const jpgBlob = await canvasToBlob(canvas, "image/jpeg", quality);
+              const bytes = buildJpegPdfBytes(await blobToBytes(jpgBlob), w, h);
+              return { blob: new Blob([bytes], { type: "application/pdf" }), fileName: outName, mime: "application/pdf", engine: "On-device" };
+            }
+            const mime = to === "jpg" ? "image/jpeg" : `image/${to}`;
+            const blob = await canvasToBlob(canvas, mime, quality);
+            return { blob, fileName: outName, mime, engine: "On-device" };
+          }
+
+          // Pure JS text & data conversions
+          if (TEXT_MAP[from] && TEXT_MAP[from].includes(to)) {
+            const raw = await file.text();
+            const title = stemOf(file.name);
+            if (to === "pdf") {
+              const plain = from === "md" || from === "markdown" ? raw.replace(/^#{1,6}\s+/gm, "").replace(/[*_`~>]/g, "") : raw;
+              const bytes = buildTextPdfBytes(plain);
+              return { blob: new Blob([bytes], { type: "application/pdf" }), fileName: outName, mime: "application/pdf", engine: "On-device" };
+            }
+            if ((from === "md" || from === "markdown") && to === "html") {
+              return { blob: new Blob([wrapHtml(title, mdToHtml(raw))], { type: "text/html" }), fileName: outName, mime: "text/html", engine: "On-device" };
+            }
+            if ((from === "md" || from === "markdown") && to === "txt") {
+              return { blob: new Blob([raw.replace(/^#{1,6}\s+/gm, "").replace(/[*_`~>]/g, "")], { type: "text/plain" }), fileName: outName, mime: "text/plain", engine: "On-device" };
+            }
+            if (from === "txt" && to === "html") {
+              return { blob: new Blob([wrapHtml(title, `<pre>${escHtml(raw)}</pre>`)], { type: "text/html" }), fileName: outName, mime: "text/html", engine: "On-device" };
+            }
+            if ((from === "html" || from === "htm") && to === "txt") {
+              const doc = new DOMParser().parseFromString(raw, "text/html");
+              return { blob: new Blob([doc.body.innerText || doc.body.textContent || ""], { type: "text/plain" }), fileName: outName, mime: "text/plain", engine: "On-device" };
+            }
+            if (from === "csv") {
+              const rows = parseCsv(raw);
+              const headers = rows[0] || [];
+              const data = rows.slice(1);
+              if (to === "json") {
+                const objs = data.map((r) => Object.fromEntries(headers.map((h, i) => [h || `col_${i + 1}`, r[i] || ""])));
+                return { blob: new Blob([JSON.stringify(objs, null, 2)], { type: "application/json" }), fileName: outName, mime: "application/json", engine: "On-device" };
+              }
+              const thead = `<tr>${headers.map((h) => `<th>${escHtml(h)}</th>`).join("")}</tr>`;
+              const tbody = data.map((r) => `<tr>${headers.map((_, i) => `<td>${escHtml(r[i] || "")}</td>`).join("")}</tr>`).join("");
+              return { blob: new Blob([wrapHtml(title, `<table><thead>${thead}</thead><tbody>${tbody}</tbody></table>`)], { type: "text/html" }), fileName: outName, mime: "text/html", engine: "On-device" };
+            }
+            if (from === "json") {
+              const parsed = JSON.parse(raw);
+              if (to === "txt") {
+                return { blob: new Blob([JSON.stringify(parsed, null, 2)], { type: "text/plain" }), fileName: outName, mime: "text/plain", engine: "On-device" };
+              }
+              const arr = Array.isArray(parsed) ? parsed : [parsed];
+              const recs = arr.map((x) => (x && typeof x === "object" ? x : { value: x }));
+              const headers = Array.from(new Set(recs.flatMap((r) => Object.keys(r))));
+              if (to === "csv") {
+                const csv = [headers.map(csvEsc).join(","), ...recs.map((r) => headers.map((h) => csvEsc(r[h])).join(","))].join("\n");
+                return { blob: new Blob([csv], { type: "text/csv" }), fileName: outName, mime: "text/csv", engine: "On-device" };
+              }
+              const thead = `<tr>${headers.map((h) => `<th>${escHtml(h)}</th>`).join("")}</tr>`;
+              const tbody = recs.map((r) => `<tr>${headers.map((h) => `<td>${escHtml(r[h] == null ? "" : r[h])}</td>`).join("")}</tr>`).join("");
+              return { blob: new Blob([wrapHtml(title, `<table><thead>${thead}</thead><tbody>${tbody}</tbody></table>`)], { type: "text/html" }), fileName: outName, mime: "text/html", engine: "On-device" };
+            }
+          }
+
+          // Desktop native local engine fallback (FFmpeg / ImageMagick if installed on user's PC)
+          if (desktop) {
+            const bytes = await blobToBytes(file);
+            const res = await desktop.convertFile({ fileName: file.name, base64Data: bytesToBase64(bytes), from, to });
+            if (res && res.ok) {
+              const outBytes = base64ToBytes(res.base64Data);
+              return {
+                blob: new Blob([outBytes], { type: res.mimeType || "application/octet-stream" }),
+                fileName: sanitizeName(res.fileName || outName),
+                mime: res.mimeType || "application/octet-stream",
+                engine: res.engine || "Desktop Engine",
+              };
+            }
+            throw new Error((res && res.error) || `Install FFmpeg or ImageMagick locally for .${from.toUpperCase()} → .${to.toUpperCase()}.`);
+          }
+
+          throw new Error(`.${from.toUpperCase()} → .${to.toUpperCase()} needs FFmpeg/ImageMagick (available on Desktop or via optional Remote Server in Account).`);
+        };
+
+        // Saving output files across Android, Electron, and Web
+        const saveBlob = async (blob, fileName, mime) => {
+          const safe = sanitizeName(fileName);
+          if (desktop) {
+            const b64 = bytesToBase64(await blobToBytes(blob));
+            const res = await desktop.saveFile({ fileName: safe, base64Data: b64, mimeType: mime });
+            if (res && res.ok) showBanner("convert-banner", `Saved ${safe}`, false);
+            else if (res && !res.cancelled) showBanner("convert-banner", res.error || "Could not save file.", true);
+            return;
+          }
+          if (android) {
+            const b64 = bytesToBase64(await blobToBytes(blob));
+            const raw = android.saveFile(b64, safe, mime || "application/octet-stream");
+            try {
+              const parsed = JSON.parse(raw);
+              if (parsed.ok) showBanner("convert-banner", `Saved ${safe} to Downloads.`, false);
+              else showBanner("convert-banner", parsed.error || "Could not save file.", true);
+            } catch {
+              showBanner("convert-banner", `Saved ${safe}.`, false);
+            }
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url; a.download = safe;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        };
+
+        // Populate target dropdown
+        const targetSelect = document.getElementById("target-format");
+        const allTargetsList = [
+          { group: "On-device (always offline)", items: ["png", "jpg", "webp", "pdf", "ico", "bmp", "html", "txt", "json", "csv"] },
+          { group: "Desktop Video & Audio (local FFmpeg)", items: ["mp4", "webm", "gif", "mov", "mkv", "avi", "mp3", "wav", "m4a", "flac", "ogg", "aac", "opus"] },
+        ];
+        const populateTargets = (preferred) => {
+          const current = preferred || targetSelect.value || "jpg";
+          targetSelect.innerHTML = "";
+          for (const g of allTargetsList) {
+            const og = document.createElement("optgroup");
+            og.label = g.group;
+            for (const ext of g.items) {
+              const opt = document.createElement("option");
+              opt.value = ext; opt.textContent = ext.toUpperCase();
+              og.appendChild(opt);
+            }
+            targetSelect.appendChild(og);
+          }
+          targetSelect.value = current;
+        };
+        populateTargets("jpg");
+
+        // Presets
+        const loadUserPresets = () => readJson(STORE_PRESETS, []).slice(0, 24);
+        const renderPresets = () => {
+          const bar = document.getElementById("preset-bar");
+          bar.innerHTML = "";
+          for (const p of [...loadUserPresets(), ...DEFAULT_PRESETS]) {
+            const wrap = document.createElement("div");
+            wrap.className = `chip${activePresetId === p.id ? " active" : ""}`;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            const dot = document.createElement("span");
+            dot.className = "dot"; dot.style.background = getColor(p.to);
+            const lbl = document.createElement("span");
+            lbl.textContent = p.name;
+            btn.appendChild(dot); btn.appendChild(lbl);
+            btn.addEventListener("click", () => {
+              activePresetId = p.id;
+              populateTargets(p.to);
+              showBanner("convert-banner", `Loaded preset “${p.name}” → .${p.to.toUpperCase()}.`, false);
+              renderPresets();
+            });
+            wrap.appendChild(btn);
+            if (!p.builtIn) {
+              const del = document.createElement("button");
+              del.type = "button"; del.className = "del"; del.textContent = "×";
+              del.addEventListener("click", () => {
+                writeJson(STORE_PRESETS, loadUserPresets().filter((x) => x.id !== p.id));
+                if (activePresetId === p.id) activePresetId = null;
+                renderPresets();
+              });
+              wrap.appendChild(del);
+            }
+            bar.appendChild(wrap);
+          }
+        };
+        document.getElementById("preset-toggle-btn").addEventListener("click", () => {
+          const form = document.getElementById("preset-form");
+          form.classList.remove("hidden");
+          const inp = document.getElementById("preset-name");
+          inp.value = `To ${targetSelect.value.toUpperCase()}`;
+          inp.focus();
+        });
+        document.getElementById("preset-cancel").addEventListener("click", () => {
+          document.getElementById("preset-form").classList.add("hidden");
+        });
+        document.getElementById("preset-form").addEventListener("submit", (e) => {
+          e.preventDefault();
+          const name = document.getElementById("preset-name").value.trim().slice(0, 40);
+          if (!name) return;
+          const next = [{ id: `u-${Date.now()}`, name, from: "", to: targetSelect.value, builtIn: false }, ...loadUserPresets()];
+          writeJson(STORE_PRESETS, next.slice(0, 24));
+          document.getElementById("preset-form").classList.add("hidden");
+          showBanner("convert-banner", `Saved preset “${name}”.`, false);
+          renderPresets();
+        });
+        renderPresets();
+
+        // File Queue
+        const renderQueue = () => {
+          const wrap = document.getElementById("queue-wrap");
+          const body = document.getElementById("queue-body");
+          const btn = document.getElementById("convert-btn");
+          wrap.classList.toggle("hidden", queuedFiles.length === 0);
+          btn.disabled = queuedFiles.length === 0;
+          body.innerHTML = "";
+          queuedFiles.forEach((f, idx) => {
+            const tr = document.createElement("tr");
+            const td1 = document.createElement("td"); td1.textContent = f.name;
+            const td2 = document.createElement("td"); td2.textContent = fmtSize(f.size);
+            const td3 = document.createElement("td"); td3.style.textAlign = "right";
+            const rm = document.createElement("button"); rm.type = "button"; rm.className = "icon-btn btn-danger"; rm.textContent = "Remove";
+            rm.addEventListener("click", () => { queuedFiles.splice(idx, 1); renderQueue(); });
+            td3.appendChild(rm);
+            tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+            body.appendChild(tr);
+          });
+        };
+        const addFiles = (files) => {
+          hideBanner("convert-banner");
+          for (const f of Array.from(files)) queuedFiles.push(f);
+          renderQueue();
+        };
+        document.getElementById("file-input").addEventListener("change", (e) => {
+          if (e.target.files) addFiles(e.target.files);
+          e.target.value = "";
+        });
+        const dz = document.getElementById("dropzone");
+        dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+        dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+        dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dragover"); if (e.dataTransfer?.files) addFiles(e.dataTransfer.files); });
+
+        // Run conversion batch
+        const renderResults = () => {
+          const wrap = document.getElementById("results-wrap");
+          const body = document.getElementById("results-body");
+          wrap.classList.toggle("hidden", convertedItems.length === 0);
+          body.innerHTML = "";
+          convertedItems.forEach((item) => {
+            const tr = document.createElement("tr");
+            const td1 = document.createElement("td");
+            const badge = document.createElement("span");
+            badge.className = "badge-fmt"; badge.style.background = getColor(item.to); badge.textContent = item.to; badge.style.marginRight = "8px";
+            const nm = document.createElement("span"); nm.textContent = item.fileName;
+            td1.appendChild(badge); td1.appendChild(nm);
+
+            const td2 = document.createElement("td");
+            const sp = document.createElement("span");
+            sp.className = `status-pill ${item.ok ? "status-ok" : "status-err"}`;
+            sp.textContent = item.ok ? `Done (${item.engine})` : item.error;
+            td2.appendChild(sp);
+
+            const td3 = document.createElement("td"); td3.style.textAlign = "right";
+            if (item.ok && item.blob) {
+              const saveBtn = document.createElement("button");
+              saveBtn.type = "button"; saveBtn.className = "btn-primary"; saveBtn.style.padding = "7px 14px"; saveBtn.style.fontSize = "12px";
+              saveBtn.textContent = "Save";
+              saveBtn.addEventListener("click", () => void saveBlob(item.blob, item.fileName, item.mime));
+              td3.appendChild(saveBtn);
+            } else {
+              td3.textContent = "—";
+            }
+            tr.appendChild(td1); tr.appendChild(td2); tr.appendChild(td3);
+            body.appendChild(tr);
+          });
+        };
+        document.getElementById("clear-results-btn").addEventListener("click", () => { convertedItems = []; renderResults(); });
+
+        document.getElementById("convert-btn").addEventListener("click", async () => {
+          if (queuedFiles.length === 0) return;
+          hideBanner("convert-banner");
+          const btn = document.getElementById("convert-btn");
+          const to = targetSelect.value;
+          const quality = parseFloat(document.getElementById("quality-select").value) || 0.92;
+          btn.disabled = true; btn.textContent = "Converting…";
+          const history = readJson(STORE_HISTORY, []);
+          const filesToRun = queuedFiles.slice();
+          queuedFiles = [];
+          renderQueue();
+
+          for (const f of filesToRun) {
+            const from = extOf(f.name);
+            const id = `h-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+            try {
+              const res = await convertLocally(f, to, quality);
+              sessionBlobs.set(id, { blob: res.blob, fileName: res.fileName, mime: res.mime });
+              convertedItems.unshift({ id, fileName: res.fileName, to, ok: true, engine: res.engine, blob: res.blob, mime: res.mime });
+              history.unshift({ id, date: new Date().toISOString(), input: f.name, output: res.fileName, from, to, engine: res.engine, status: "Done" });
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : String(err);
+              convertedItems.unshift({ id, fileName: `${stemOf(f.name)}.${to}`, to, ok: false, error: msg });
+              history.unshift({ id, date: new Date().toISOString(), input: f.name, output: `${stemOf(f.name)}.${to}`, from, to, engine: "local", status: `Failed: ${msg}` });
+            }
+          }
+          writeJson(STORE_HISTORY, history.slice(0, 200));
+          btn.textContent = "Convert Files";
+          renderResults();
+        });
+
+        // Tools Catalog
+        const renderTools = () => {
+          const cats = [["all", "All"], ["image", "Images"], ["pdf", "PDF"], ["doc", "Documents"], ["data", "Data"], ["video", "Video"], ["audio", "Audio"]];
+          const filter = document.getElementById("tools-filter");
+          filter.innerHTML = "";
+          for (const [id, lbl] of cats) {
+            const b = document.createElement("button");
+            b.type = "button"; b.className = activeToolCat === id ? "btn-primary" : "btn-secondary";
+            b.style.padding = "6px 12px"; b.style.fontSize = "12px"; b.textContent = lbl;
+            b.addEventListener("click", () => { activeToolCat = id; renderTools(); });
+            filter.appendChild(b);
+          }
+          const q = (document.getElementById("tool-search").value || "").toLowerCase().trim();
+          const grid = document.getElementById("tools-grid");
+          grid.innerHTML = "";
+          for (const t of TOOL_CATALOG) {
+            if (activeToolCat !== "all" && t.cat !== activeToolCat) continue;
+            const hay = `${t.from} to ${t.to} ${t.desc} ${t.cat}`.toLowerCase();
+            if (q && !hay.includes(q)) continue;
+            const isVideoOrAudio = VIDEO_EXTS.has(t.from) || VIDEO_EXTS.has(t.to) || AUDIO_EXTS.has(t.from) || AUDIO_EXTS.has(t.to);
+            const ready = !isVideoOrAudio || Boolean(nativeInfo.engines && nativeInfo.engines.ffmpeg);
+
+            const card = document.createElement("button");
+            card.type = "button"; card.className = "tool-card glass";
+            const top = document.createElement("div");
+            top.style.display = "flex"; top.style.justifyContent = "space-between"; top.style.alignItems = "center"; top.style.width = "100%";
+            const pair = document.createElement("div"); pair.style.display = "flex"; pair.style.alignItems = "center"; pair.style.gap = "6px";
+            const f1 = document.createElement("span"); f1.className = "badge-fmt"; f1.style.background = getColor(t.from); f1.textContent = t.from;
+            const ar = document.createElement("span"); ar.style.color = "var(--muted)"; ar.textContent = "→";
+            const f2 = document.createElement("span"); f2.className = "badge-fmt"; f2.style.background = getColor(t.to); f2.textContent = t.to;
+            pair.appendChild(f1); pair.appendChild(ar); pair.appendChild(f2);
+            const md = document.createElement("span"); md.className = `badge-mode${ready ? "" : " opt"}`; md.textContent = ready ? (isVideoOrAudio ? "FFmpeg" : "On-device") : "Desktop FFmpeg";
+            top.appendChild(pair); top.appendChild(md);
+            const title = document.createElement("div"); title.style.fontWeight = "700"; title.style.fontSize = "15px"; title.textContent = `${t.from.toUpperCase()} to ${t.to.toUpperCase()}`;
+            const desc = document.createElement("div"); desc.className = "subtitle"; desc.style.margin = "0"; desc.textContent = t.desc;
+            card.appendChild(top); card.appendChild(title); card.appendChild(desc);
+            card.addEventListener("click", () => {
+              populateTargets(t.to);
+              showBanner("convert-banner", `Selected ${t.from.toUpperCase()} → ${t.to.toUpperCase()}. Choose your file below.`, false);
+              switchView("convert");
+            });
+            grid.appendChild(card);
+          }
+        };
+        document.getElementById("tool-search").addEventListener("input", renderTools);
+
+        // History
+        const renderHistory = () => {
+          const items = readJson(STORE_HISTORY, []);
+          const okCount = items.filter((i) => i.status === "Done").length;
+          const errCount = items.length - okCount;
+          const kpis = document.getElementById("history-kpis");
+          kpis.innerHTML = "";
+          [
+            ["Total", items.length, "var(--ink)"],
+            ["Succeeded", okCount, "var(--emerald)"],
+            ["Failed", errCount, "var(--rose)"],
+            ["Success Rate", items.length ? `${Math.round((okCount / items.length) * 100)}%` : "0%", "var(--cyan)"],
+          ].forEach(([lbl, val, col]) => {
+            const c = document.createElement("div"); c.className = "kpi-card glass";
+            c.innerHTML = `<div class="kpi-label">${lbl}</div><div class="kpi-val" style="color:${col}">${val}</div>`;
+            kpis.appendChild(c);
+          });
+          const body = document.getElementById("history-body");
+          body.innerHTML = "";
+          if (items.length === 0) {
+            const tr = document.createElement("tr");
+            const td = document.createElement("td"); td.colSpan = 6; td.style.textAlign = "center"; td.style.padding = "36px 16px"; td.style.color = "var(--muted)";
+            td.textContent = "No conversions yet. Convert a file offline to see it here.";
+            tr.appendChild(td); body.appendChild(tr);
+            return;
+          }
+          for (const h of items) {
+            const tr = document.createElement("tr");
+            const d = new Date(h.date);
+            const t1 = document.createElement("td"); t1.textContent = Number.isNaN(d.getTime()) ? h.date : d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+            const t2 = document.createElement("td"); t2.textContent = h.input;
+            const t3 = document.createElement("td"); t3.textContent = h.output;
+            const t4 = document.createElement("td"); t4.textContent = h.engine || "On-device";
+            const t5 = document.createElement("td");
+            const sp = document.createElement("span"); sp.className = `status-pill ${h.status === "Done" ? "status-ok" : "status-err"}`; sp.textContent = h.status === "Done" ? "Done" : "Failed"; sp.title = h.status;
+            t5.appendChild(sp);
+            const t6 = document.createElement("td"); t6.style.textAlign = "right";
+            const cached = sessionBlobs.get(h.id);
+            if (cached) {
+              const sb = document.createElement("button"); sb.type = "button"; sb.className = "icon-btn"; sb.textContent = "Save";
+              sb.addEventListener("click", () => void saveBlob(cached.blob, cached.fileName, cached.mime));
+              t6.appendChild(sb);
+            } else {
+              t6.textContent = "—";
+            }
+            tr.appendChild(t1); tr.appendChild(t2); tr.appendChild(t3); tr.appendChild(t4); tr.appendChild(t5); tr.appendChild(t6);
+            body.appendChild(tr);
+          }
+        };
+        document.getElementById("clear-history-btn").addEventListener("click", () => {
+          writeJson(STORE_HISTORY, []); sessionBlobs.clear(); renderHistory(); renderStats();
+        });
+
+        // Analytics + CSV export
+        const renderStats = () => {
+          const items = readJson(STORE_HISTORY, []);
+          const okCount = items.filter((i) => i.status === "Done").length;
+          const errCount = items.length - okCount;
+          const kpis = document.getElementById("stats-kpis");
+          kpis.innerHTML = "";
+          [
+            ["Total Files", items.length, "var(--ink)", "Stored locally"],
+            ["Successful", okCount, "var(--emerald)", "Completed on-device"],
+            ["Failed", errCount, "var(--rose)", "Unsupported or invalid"],
+            ["Success Rate", items.length ? `${Math.round((okCount / items.length) * 100)}%` : "0%", "var(--cyan)", "Last 200 records"],
+          ].forEach(([lbl, val, col, sub]) => {
+            const c = document.createElement("div"); c.className = "kpi-card glass";
+            c.innerHTML = `<div class="kpi-label">${lbl}</div><div class="kpi-val" style="color:${col}">${val}</div><div class="kpi-sub">${sub}</div>`;
+            kpis.appendChild(c);
+          });
+
+          const chart = document.getElementById("stats-chart");
+          chart.innerHTML = "";
+          const days = [];
+          const now = new Date();
+          for (let i = 6; i >= 0; i--) {
+            const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+            days.push({ key: d.toISOString().slice(0, 10), label: d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), ok: 0, err: 0 });
+          }
+          const byKey = new Map(days.map((d) => [d.key, d]));
+          const byFmt = new Map();
+          for (const h of items) {
+            const k = (h.date || "").slice(0, 10);
+            const bucket = byKey.get(k);
+            if (bucket) { if (h.status === "Done") bucket.ok++; else bucket.err++; }
+            const f = (h.to || "FILE").toUpperCase();
+            byFmt.set(f, (byFmt.get(f) || 0) + 1);
+          }
+          const maxVal = Math.max(1, ...days.map((d) => Math.max(d.ok, d.err)));
+          for (const d of days) {
+            const col = document.createElement("div"); col.className = "bar-col";
+            const pair = document.createElement("div"); pair.className = "bar-pair";
+            const b1 = document.createElement("div"); b1.className = "bar ok"; b1.style.height = `${Math.max(4, Math.round((d.ok / maxVal) * 136))}px`; b1.title = `${d.ok} succeeded`;
+            const b2 = document.createElement("div"); b2.className = "bar err"; b2.style.height = `${Math.max(4, Math.round((d.err / maxVal) * 136))}px`; b2.title = `${d.err} failed`;
+            pair.appendChild(b1); pair.appendChild(b2);
+            const lbl = document.createElement("div"); lbl.className = "bar-label"; lbl.textContent = d.label;
+            col.appendChild(pair); col.appendChild(lbl); chart.appendChild(col);
+          }
+          const fmts = document.getElementById("stats-formats");
+          fmts.innerHTML = "";
+          const sorted = [...byFmt.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+          if (sorted.length === 0) {
+            fmts.innerHTML = `<p class="subtitle">Format counts appear after your first conversion.</p>`;
+          } else {
+            const top = sorted[0][1];
+            for (const [fmt, cnt] of sorted) {
+              const row = document.createElement("div");
+              row.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px"><strong>${escHtml(fmt)}</strong><span>${cnt}</span></div><div style="height:8px;border-radius:999px;background:rgba(148,163,255,.14);overflow:hidden"><div style="height:100%;width:${Math.round((cnt / top) * 100)}%;background:${getColor(fmt)}"></div></div>`;
+              fmts.appendChild(row);
+            }
+          }
+        };
+        document.getElementById("export-csv-btn").addEventListener("click", () => {
+          const items = readJson(STORE_HISTORY, []);
+          const safe = (v) => { const s = String(v ?? ""); return csvEsc(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s); };
+          const rows = [["date", "input", "output", "from", "to", "engine", "status"].join(","), ...items.map((h) => [h.date, h.input, h.output, h.from, h.to, h.engine, h.status].map(safe).join(","))];
+          void saveBlob(new Blob([rows.join("\r\n")], { type: "text/csv" }), `convertx-analytics-${new Date().toISOString().slice(0, 10)}.csv`, "text/csv");
+        });
+
+        // Local Accounts (Electron uses scrypt in main.js; Android/Web uses SHA-256 salted in localStorage)
+        const sha256Hex = async (str) => {
+          const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+          return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, "0")).join("");
+        };
+        const updateAuthUi = (user) => {
+          const chip = document.getElementById("signed-in-chip");
+          const signedInBox = document.getElementById("auth-signed-in");
+          const form = document.getElementById("auth-form");
+          const lbl = document.getElementById("auth-email-label");
+          if (user && user.email) {
+            chip.textContent = user.email;
+            lbl.textContent = user.email;
+            signedInBox.classList.remove("hidden");
+            form.classList.add("hidden");
+          } else {
+            chip.textContent = "Offline Guest";
+            signedInBox.classList.add("hidden");
+            form.classList.remove("hidden");
+          }
+        };
+        const refreshAuth = async () => {
+          if (desktop) {
+            const st = await desktop.authStatus();
+            updateAuthUi(st && st.user);
+            return;
+          }
+          updateAuthUi(readJson(STORE_SESSION, null));
+        };
+        document.getElementById("auth-form").addEventListener("submit", async (e) => {
+          e.preventDefault();
+          hideBanner("auth-banner");
+          const email = document.getElementById("auth-email").value.trim().toLowerCase();
+          const password = document.getElementById("auth-pass").value;
+          if (desktop) {
+            const res = await desktop.authLogin({ email, password });
+            if (res.ok) { updateAuthUi(res.user); showBanner("auth-banner", "Signed in locally.", false); }
+            else showBanner("auth-banner", res.error || "Invalid credentials.", true);
+            return;
+          }
+          const users = readJson(STORE_USERS, {});
+          const entry = users[email];
+          if (!entry) return showBanner("auth-banner", "No account found for that email.", true);
+          const hash = await sha256Hex(`${entry.salt}:${password}`);
+          if (hash !== entry.hash) return showBanner("auth-banner", "Invalid email or password.", true);
+          writeJson(STORE_SESSION, { email });
+          updateAuthUi({ email });
+          showBanner("auth-banner", "Signed in locally.", false);
+        });
+        document.getElementById("register-submit").addEventListener("click", async () => {
+          hideBanner("auth-banner");
+          const email = document.getElementById("auth-email").value.trim().toLowerCase();
+          const password = document.getElementById("auth-pass").value;
+          if (!email || password.length < 6) return showBanner("auth-banner", "Enter a valid email and 6+ character password.", true);
+          if (desktop) {
+            const res = await desktop.authRegister({ email, password });
+            if (res.ok) { updateAuthUi(res.user); showBanner("auth-banner", "Local account created.", false); }
+            else showBanner("auth-banner", res.error || "Could not create account.", true);
+            return;
+          }
+          const users = readJson(STORE_USERS, {});
+          if (users[email]) return showBanner("auth-banner", "Email already registered locally.", true);
+          const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+          const salt = Array.from(saltBytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+          users[email] = { salt, hash: await sha256Hex(`${salt}:${password}`) };
+          writeJson(STORE_USERS, users);
+          writeJson(STORE_SESSION, { email });
+          updateAuthUi({ email });
+          showBanner("auth-banner", "Local account created.", false);
+        });
+        document.getElementById("logout-btn").addEventListener("click", async () => {
+          if (desktop) await desktop.authLogout();
+          else localStorage.removeItem(STORE_SESSION);
+          updateAuthUi(null);
+          showBanner("auth-banner", "Signed out.", false);
+        });
+
+        // Optional Remote Server & Releases
+        document.getElementById("open-remote-btn").addEventListener("click", async () => {
+          hideBanner("remote-banner");
+          const url = document.getElementById("remote-url").value.trim();
+          if (!url) return showBanner("remote-banner", "Enter a live https:// ConvertX server URL first.", true);
+          if (desktop) {
+            const res = await desktop.openRemoteServer(url);
+            if (!res.ok) showBanner("remote-banner", res.error || "Invalid URL.", true);
+            return;
+          }
+          if (android) {
+            const ok = android.openRemoteServer(url);
+            if (!ok) showBanner("remote-banner", "URL must start with https://", true);
+            return;
+          }
+          showBanner("remote-banner", "Remote server switching is available in Desktop and Android apps.", false);
+        });
+        document.getElementById("releases-btn").addEventListener("click", () => {
+          if (desktop) void desktop.openReleases();
+          else if (android) android.openReleases();
+        });
+
+        const renderEngineStatus = () => {
+          const box = document.getElementById("engines-status");
+          const rows = [
+            ["Built-in On-Device Engine", true, "PNG, JPG, WebP, BMP, ICO, SVG, PDF, MD, HTML, CSV, JSON"],
+            ["Local FFmpeg (Video/Audio)", Boolean(nativeInfo.engines.ffmpeg), nativeInfo.engines.ffmpeg ? "Detected on this PC" : desktop ? "Optional — install FFmpeg on PC for MP4/WebM/MP3/GIF" : "Use Desktop PC app or optional server"],
+            ["Local ImageMagick", Boolean(nativeInfo.engines.imagemagick), nativeInfo.engines.imagemagick ? "Detected on this PC" : desktop ? "Optional — install ImageMagick for extra image formats" : "Handled by on-device image engine"],
+          ];
+          box.innerHTML = rows.map(([name, ok, desc]) =>
+            `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(6,7,20,.35)"><div><div style="font-weight:700">${escHtml(name)}</div><div class="subtitle" style="margin:2px 0 0">${escHtml(desc)}</div></div><span class="status-pill ${ok ? "status-ok" : "status-err"}">${ok ? "Ready" : "Optional"}</span></div>`
+          ).join("");
+        };
+
+        // Init
+        (async () => {
+          if (desktop && desktop.getInfo) {
+            try {
+              const info = await desktop.getInfo();
+              if (info) nativeInfo = info;
+              document.getElementById("engine-badge").textContent = info.engines.ffmpeg ? "Desktop + FFmpeg" : "Desktop Offline";
+            } catch {}
+          } else if (android) {
+            document.getElementById("engine-badge").textContent = "Android Offline";
+          }
+          renderEngineStatus();
+          renderTools();
+          await refreshAuth();
+        })();
+      })();
+    </script>
+  </body>
+</html>

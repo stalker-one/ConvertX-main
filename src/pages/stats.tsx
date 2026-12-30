@@ -367,7 +367,7 @@ export async function statsRoutes(fastify: FastifyInstance) {
             loggedIn={Boolean(user)}
           />
           <main class="w-full flex-1 bg-subtle">
-            <div id="stats-root" class="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
+            <div id="stats-root" class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-10">
               <div class="panel py-16 text-center text-sm text-ink-muted">
                 Loading conversion analytics...
               </div>

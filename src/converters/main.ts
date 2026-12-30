@@ -134,6 +134,10 @@ const properties: Record<
     properties: propertiesDvisvgm,
     converter: convertDvisvgm,
   },
+  ffmpeg: {
+    properties: propertiesFFmpeg,
+    converter: convertFFmpeg,
+  },
   imagemagick: {
     properties: propertiesImagemagick,
     converter: convertImagemagick,
@@ -145,10 +149,6 @@ const properties: Record<
   assimp: {
     properties: propertiesassimp,
     converter: convertassimp,
-  },
-  ffmpeg: {
-    properties: propertiesFFmpeg,
-    converter: convertFFmpeg,
   },
   potrace: {
     properties: propertiesPotrace,
@@ -244,6 +244,35 @@ export async function handleConvert(
   }
 }
 
+const VIDEO_ROUTE_EXTS = new Set([
+  "mp4",
+  "webm",
+  "mkv",
+  "mov",
+  "avi",
+  "flv",
+  "wmv",
+  "m4v",
+  "m2v",
+  "mpeg",
+  "mpg",
+  "3gp",
+  "3g2",
+  "ts",
+  "ogv",
+  "vob",
+]);
+
+function formatFailureReason(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error ?? "");
+  const cleaned = raw
+    .replace(/\/[^\s"']+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "Failed, check logs";
+  return `Failed: ${cleaned.slice(0, 120)}`;
+}
+
 async function mainConverter(
   inputFilePath: string,
   fileTypeOriginal: string,
@@ -259,6 +288,12 @@ async function mainConverter(
   if (converterName === "imagemagick" && convertTo === "pdf") {
     converterFunc = properties.builtin?.converter;
     converterName = "builtin";
+  } else if (
+    converterName === "imagemagick" &&
+    (VIDEO_ROUTE_EXTS.has(fileType) || VIDEO_ROUTE_EXTS.has(convertTo))
+  ) {
+    converterFunc = properties.ffmpeg?.converter;
+    converterName = "ffmpeg";
   } else if (converterName) {
     converterFunc = properties[converterName]?.converter;
   } else {
@@ -311,7 +346,7 @@ async function mainConverter(
       `Failed to convert ${inputFilePath} from ${fileType} to ${convertTo} using ${converterName}.`,
       error,
     );
-    return "Failed, check logs";
+    return formatFailureReason(error);
   }
 }
 
@@ -344,8 +379,40 @@ for (const converterName in properties) {
 
 export const getPossibleTargets = (from: string): Record<string, string[]> => {
   const fromClean = normalizeFiletype(from);
+  const raw = possibleTargets[fromClean] || {};
+  if (!VIDEO_ROUTE_EXTS.has(fromClean) || !raw.ffmpeg || !raw.imagemagick) {
+    return raw;
+  }
+  const ffmpegSet = new Set(raw.ffmpeg.map((t) => normalizeFiletype(t)));
+  const filteredMagick = raw.imagemagick.filter(
+    (t) => !VIDEO_ROUTE_EXTS.has(normalizeFiletype(t)) && !ffmpegSet.has(normalizeFiletype(t)),
+  );
+  const ordered: Record<string, string[]> = { ffmpeg: raw.ffmpeg };
+  for (const [key, val] of Object.entries(raw)) {
+    if (key === "ffmpeg") continue;
+    if (key === "imagemagick") {
+      if (filteredMagick.length > 0) ordered[key] = filteredMagick;
+      continue;
+    }
+    ordered[key] = val;
+  }
+  return ordered;
+};
 
-  return possibleTargets[fromClean] || {};
+export const getEnginePairs = (converter: string): { from: string; to: string }[] => {
+  const converterProperties = properties[converter]?.properties;
+  if (!converterProperties) return [];
+  const pairs: { from: string; to: string }[] = [];
+  for (const key in converterProperties.from) {
+    const fromList = converterProperties.from[key] ?? [];
+    const toList = converterProperties.to[key] ?? [];
+    for (const from of fromList) {
+      for (const to of toList) {
+        pairs.push({ from, to });
+      }
+    }
+  }
+  return pairs;
 };
 
 const possibleInputs: string[] = [];

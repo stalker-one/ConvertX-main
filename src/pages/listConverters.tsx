@@ -22,9 +22,9 @@ export async function listConvertersRoutes(fastify: FastifyInstance) {
             loggedIn
           />
           <main class="w-full flex-1 bg-subtle">
-            <div class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
-              <div class="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                <div>
+            <div class="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-10">
+              <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+                <div class="min-w-0">
                   <h1 class="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
                     Conversion <span class="cx-grad-text">engines</span>
                   </h1>
@@ -36,11 +36,11 @@ export async function listConvertersRoutes(fastify: FastifyInstance) {
                   id="converter-search"
                   type="search"
                   placeholder="Filter engine or format…"
-                  class="input-field max-w-xs"
+                  class="input-field w-full sm:max-w-xs"
                 />
               </div>
 
-              <div id="converter-grid" class="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div id="converter-grid" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {entries.map(([converter, targets]) => {
                   const inputs = getAllInputs(converter);
                   const ready = isEngineAvailable(converter);

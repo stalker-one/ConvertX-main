@@ -198,9 +198,13 @@
         </div>
       </form>
 
+      <div class="actions" style="margin-top: 14px">
+        <button id="local-btn" type="button" class="btn-primary">Use Offline App</button>
+      </div>
+
       <div class="footer-links">
         <button id="login-btn" type="button" class="link-btn">Sign In</button>
-        <button id="reset-btn" type="button" class="link-btn muted">Reset Default</button>
+        <button id="reset-btn" type="button" class="link-btn muted">Offline Home</button>
         <button id="releases-btn" type="button" class="link-btn muted">Releases</button>
       </div>
     </main>
@@ -227,6 +231,10 @@
 
       document.getElementById("login-btn").addEventListener("click", () => {
         if (bridge) bridge.openLogin();
+      });
+
+      document.getElementById("local-btn").addEventListener("click", () => {
+        if (bridge && bridge.openLocalApp) bridge.openLocalApp();
       });
 
       document.getElementById("reset-btn").addEventListener("click", () => {

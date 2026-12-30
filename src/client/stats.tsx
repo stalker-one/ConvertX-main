@@ -216,7 +216,7 @@ function StatsDashboard() {
           <div
             role="tablist"
             aria-label="Date range"
-            className="inline-flex rounded-lg border border-line bg-canvas p-1"
+            className="inline-flex max-w-full overflow-x-auto rounded-lg border border-line bg-canvas p-1"
           >
             {RANGE_OPTIONS.map((option) => {
               const active = option.id === range;
@@ -229,8 +229,8 @@ function StatsDashboard() {
                   onClick={() => setRange(option.id)}
                   className={
                     active
-                      ? "cx-grad cursor-pointer rounded-md px-3 py-1.5 text-xs font-bold text-white shadow-sm shadow-violet-600/30 transition-all"
-                      : "cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
+                      ? "cx-grad shrink-0 whitespace-nowrap cursor-pointer rounded-md px-3 py-1.5 text-xs font-bold text-white shadow-sm shadow-violet-600/30 transition-all"
+                      : "shrink-0 whitespace-nowrap cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
                   }
                 >
                   {option.label}
@@ -330,7 +330,7 @@ function StatsDashboard() {
       {/* Main Charts Grid */}
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Stacked/Grouped Bar Chart: Recent Success vs Failed */}
-        <section className="panel p-5 lg:col-span-2">
+        <section className="panel min-w-0 p-4 sm:p-5 lg:col-span-2">
           <div className="mb-4 flex items-start justify-between gap-3">
             <div>
               <h2 className="font-display text-base font-bold text-ink">
@@ -393,7 +393,7 @@ function StatsDashboard() {
         </section>
 
         {/* Donut Chart: Outcome Breakdown */}
-        <section className="panel flex flex-col p-5">
+        <section className="panel flex min-w-0 flex-col p-4 sm:p-5">
           <div className="mb-4">
             <h2 className="font-display text-base font-bold text-ink">
               Outcome Breakdown
@@ -450,7 +450,7 @@ function StatsDashboard() {
       {/* Formats Chart + Recent Jobs Table */}
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Top Output Formats */}
-        <section className="panel p-5">
+        <section className="panel min-w-0 p-4 sm:p-5">
           <div className="mb-4">
             <h2 className="font-display text-base font-bold text-ink">
               Top Output Formats
@@ -512,7 +512,7 @@ function StatsDashboard() {
         </section>
 
         {/* Recent Jobs Table */}
-        <section className="panel overflow-hidden p-0 lg:col-span-2">
+        <section className="panel min-w-0 overflow-hidden p-0 lg:col-span-2">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <div>
               <h2 className="font-display text-base font-bold text-ink">

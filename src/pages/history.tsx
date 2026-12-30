@@ -140,10 +140,10 @@ export async function historyRoutes(fastify: FastifyInstance) {
             loggedIn
           />
           <main class="w-full flex-1 bg-subtle">
-            <div class="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+            <div class="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-10">
               {/* Header */}
               <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-                <div>
+                <div class="min-w-0">
                   <h1 class="font-display text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
                     Conversion history
                   </h1>
@@ -151,7 +151,7 @@ export async function historyRoutes(fastify: FastifyInstance) {
                     Review past jobs, download converted files, or clean up old sessions.
                   </p>
                 </div>
-                <div class="flex flex-wrap items-center gap-2.5">
+                <div class="flex flex-wrap items-center gap-2">
                   <button
                     id="delete-selected-btn"
                     type="button"
@@ -173,26 +173,26 @@ export async function historyRoutes(fastify: FastifyInstance) {
               </div>
 
               {/* Summary Strip */}
-              <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-                <div class="panel p-4">
+              <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+                <div class="panel min-w-0 p-4 sm:p-5">
                   <p class="text-xs font-medium uppercase tracking-wide text-ink-muted">Jobs</p>
                   <p class="mt-1 font-display text-2xl font-extrabold tabular-nums text-ink">
                     {enrichedJobs.length}
                   </p>
                 </div>
-                <div class="panel p-4">
+                <div class="panel min-w-0 p-4 sm:p-5">
                   <p class="text-xs font-medium uppercase tracking-wide text-ink-muted">Files</p>
                   <p class="mt-1 font-display text-2xl font-extrabold tabular-nums text-ink">
                     {totalFiles}
                   </p>
                 </div>
-                <div class="panel p-4">
+                <div class="panel min-w-0 p-4 sm:p-5">
                   <p class="text-xs font-medium uppercase tracking-wide text-ink-muted">Succeeded</p>
                   <p class="mt-1 font-display text-2xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400">
                     {totalSucceeded}
                   </p>
                 </div>
-                <div class="panel p-4">
+                <div class="panel min-w-0 p-4 sm:p-5">
                   <p class="text-xs font-medium uppercase tracking-wide text-ink-muted">Failed</p>
                   <p class="mt-1 font-display text-2xl font-extrabold tabular-nums text-rose-600 dark:text-rose-400">
                     {totalFailed}
@@ -334,7 +334,7 @@ export async function historyRoutes(fastify: FastifyInstance) {
                               </td>
                             </tr>
                             <tr id={`details-${job.id}`} class="hidden border-b border-line bg-subtle/60">
-                              <td colspan="8" class="px-6 py-4">
+                              <td colspan="8" class="px-3 py-3 sm:px-6 sm:py-4">
                                 <div class="space-y-2 text-xs">
                                   <div class="font-semibold uppercase tracking-wide text-ink-muted">
                                     Converted files
@@ -351,20 +351,20 @@ export async function historyRoutes(fastify: FastifyInstance) {
                                           file.output_file_name,
                                         );
                                         return (
-                                          <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5">
-                                            <div class="flex min-w-0 flex-1 items-center gap-2">
-                                              <span class="max-w-[36%] truncate text-ink-secondary" title={file.file_name} safe>
+                                          <div class="flex flex-col gap-2 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-3.5">
+                                            <div class="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-2">
+                                              <span class="truncate text-ink-secondary sm:max-w-[36%]" title={file.file_name} safe>
                                                 {file.file_name}
                                               </span>
-                                              <span aria-hidden="true" class="text-ink-muted">→</span>
-                                              <span class="max-w-[40%] truncate font-semibold text-ink" title={file.output_file_name} safe>
+                                              <span aria-hidden="true" class="hidden text-ink-muted sm:inline">→</span>
+                                              <span class="truncate font-semibold text-ink sm:max-w-[40%]" title={file.output_file_name} safe>
                                                 {file.output_file_name}
                                               </span>
                                               <span
                                                 safe
                                                 class={
                                                   outcome === "failed"
-                                                    ? "text-rose-600 dark:text-rose-400 font-medium"
+                                                    ? "text-rose-600 dark:text-rose-400 font-medium break-words"
                                                     : "text-emerald-600 dark:text-emerald-400 font-medium"
                                                 }
                                               >

@@ -895,6 +895,11 @@ export async function convert(
   }
 
   const isVideoToGif = convertTo === "gif" && videoInputs.includes(fileType);
+  const isVideoToVideo =
+    videoInputs.includes(fileType) &&
+    (videoOutputs.includes(convertTo) || ["webm", "mp4", "mov", "mkv", "m4v", "3gp", "mpeg", "mpg"].includes(convertTo));
+  const isWebmOutput = convertTo === "webm" && videoInputs.includes(fileType);
+
   if (isVideoToGif) {
     extraArgs.push(
       "-an",
@@ -902,6 +907,58 @@ export async function convert(
       "fps=12,scale='min(720,iw)':-2:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128:stats_mode=diff[p];[s1][p]paletteuse=dither=bayer:bayer_scale=3",
       "-loop",
       "0",
+    );
+  } else if (isWebmOutput) {
+    extraArgs.push(
+      "-vf",
+      "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+      "-c:v",
+      "libvpx-vp9",
+      "-crf",
+      "32",
+      "-b:v",
+      "0",
+      "-row-mt",
+      "1",
+      "-deadline",
+      "realtime",
+      "-cpu-used",
+      "4",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "libopus",
+      "-b:a",
+      "96k",
+      "-ar",
+      "48000",
+    );
+  } else if (convertTo === "3gp" && videoInputs.includes(fileType)) {
+    extraArgs.push("-c:v", "mpeg4", "-c:a", "aac", "-ar", "44100", "-ac", "1");
+  } else if (convertTo === "3gp" && audioInputs.includes(fileType)) {
+    extraArgs.push("-vn", "-c:a", "aac", "-ar", "44100", "-ac", "1");
+  } else if ((convertTo === "mpeg" || convertTo === "mpg") && videoInputs.includes(fileType)) {
+    extraArgs.push("-c:v", "mpeg2video", "-q:v", "5", "-c:a", "mp2", "-ar", "48000", "-b:a", "192k");
+  } else if (convertTo.startsWith("av1.")) {
+    extraArgs.push("-cpu-used", "8", "-crf", "35", "-b:v", "0", "-pix_fmt", "yuv420p");
+  } else if (isVideoToVideo && ["mp4", "mov", "m4v"].includes(convertTo)) {
+    extraArgs.push(
+      "-vf",
+      "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-crf",
+      "23",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "128k",
+      "-movflags",
+      "+faststart",
     );
   }
 
@@ -917,6 +974,14 @@ export async function convert(
         .map((arg) => arg.trim())
     : [];
 
+  const extractFfmpegError = (stderr: string, fallback: string): string => {
+    const lines = stderr
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith("frame=") && !l.startsWith("size="));
+    return lines[lines.length - 1] || fallback;
+  };
+
   const runFfmpeg = (args: string[]): Promise<string> =>
     new Promise((resolve, reject) => {
       execFile(
@@ -926,7 +991,8 @@ export async function convert(
         (error, stdout, stderr) => {
           if (error) {
             if (stderr) console.error(`ffmpeg stderr: ${stderr}`);
-            reject(error);
+            const detail = extractFfmpegError(stderr || "", error.message);
+            reject(new Error(detail));
             return;
           }
 
@@ -947,20 +1013,47 @@ export async function convert(
   try {
     return await runFfmpeg(primaryArgs);
   } catch (err) {
-    if (!isVideoToGif) throw err;
-    // Fallback for unusual streams/codecs where palettegen fails
-    const fallbackArgs = [
-      "-y",
-      ...ffmpegArgs,
-      "-i",
-      filePath,
-      "-an",
-      "-vf",
-      "fps=10,scale='min(480,iw)':-2",
-      "-loop",
-      "0",
-      targetPath,
-    ];
-    return await runFfmpeg(fallbackArgs);
+    if (isVideoToGif) {
+      // Fallback for unusual streams/codecs where palettegen fails
+      const fallbackArgs = [
+        "-y",
+        ...ffmpegArgs,
+        "-i",
+        filePath,
+        "-an",
+        "-vf",
+        "fps=10,scale='min(480,iw)':-2",
+        "-loop",
+        "0",
+        targetPath,
+      ];
+      return await runFfmpeg(fallbackArgs);
+    }
+    if (isWebmOutput) {
+      // Fallback to VP8 + Vorbis when VP9/Opus fails on unusual inputs or memory-constrained hosts
+      const fallbackArgs = [
+        "-y",
+        ...ffmpegArgs,
+        "-i",
+        filePath,
+        "-vf",
+        "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+        "-c:v",
+        "libvpx",
+        "-b:v",
+        "1M",
+        "-deadline",
+        "realtime",
+        "-cpu-used",
+        "4",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "libvorbis",
+        targetPath,
+      ];
+      return await runFfmpeg(fallbackArgs);
+    }
+    throw err;
   }
 }

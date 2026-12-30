@@ -29,17 +29,17 @@ function ResultsArticle({
   const pendingAttrs = isCompleted ? {} : { disabled: true, "aria-busy": "true" };
 
   return (
-    <div class="mx-auto w-full max-w-4xl px-4 py-10 sm:px-6">
-      <div class="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 class="text-2xl font-bold tracking-tight text-ink">
+    <div class="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-10">
+      <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div class="min-w-0">
+          <h1 class="font-display text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
             {isCompleted ? "Your files are ready" : "Converting your files…"}
           </h1>
           <p class="mt-1 text-sm text-ink-secondary tabular-nums">
             Job #{job.id} · {files.length} of {job.num_files} processed
           </p>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
           <a href={`${WEBROOT}/#workbench`} class="btn-secondary">
             Convert more
           </a>
@@ -123,7 +123,7 @@ function ResultsArticle({
                       safe
                       class={
                         conversionFailed
-                          ? "py-3.5 pr-4 font-medium text-rose-600 dark:text-rose-400"
+                          ? "max-w-xs break-words py-3.5 pr-4 font-medium text-rose-600 dark:text-rose-400"
                           : "py-3.5 pr-4 font-medium text-emerald-700 dark:text-emerald-400"
                       }
                     >

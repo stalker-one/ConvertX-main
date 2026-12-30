@@ -1,7 +1,7 @@
 import { accessSync, constants } from "node:fs";
 import path from "node:path";
 
-import { getAllInputs, getAllTargets } from "../converters/main";
+import { getAllTargets, getEnginePairs } from "../converters/main";
 
 export type ToolCategory =
   | "image"
@@ -183,10 +183,23 @@ export function getFullToolCatalog(): CatalogTool[] {
   const seen = new Set(catalog.map((t) => `${t.from}->${t.to}`));
   const allTargets = getAllTargets();
 
+  const IMAGEMAGICK_BLOCKED_TARGETS = new Set([
+    "pdf",
+    "pdfa",
+    "ps",
+    "ps2",
+    "ps3",
+    "eps",
+    "eps2",
+    "eps3",
+    "epsf",
+    "epsi",
+  ]);
+
   const orderedEngines = [
     "builtin",
-    "imagemagick",
     "ffmpeg",
+    "imagemagick",
     "libreoffice",
     "pandoc",
     "calibre",
@@ -204,50 +217,44 @@ export function getFullToolCatalog(): CatalogTool[] {
 
   for (const converter of orderedEngines) {
     if (catalog.length >= MAX_CATALOG_SIZE) break;
-    const rawTargets = allTargets[converter];
-    if (!rawTargets || rawTargets.length === 0) continue;
-    const rawInputs = getAllInputs(converter);
-    if (rawInputs.length === 0) continue;
+    const rawPairs = getEnginePairs(converter);
+    if (rawPairs.length === 0) continue;
 
     const preferred = PRIORITY_FORMATS[converter];
-    const inputs = preferred
-      ? rawInputs.filter((ext) => preferred.includes(ext.toLowerCase()))
-      : rawInputs.slice(0, 12);
-    const targets = preferred
-      ? rawTargets.filter((ext) => preferred.includes(ext.toLowerCase()))
-      : rawTargets.slice(0, 12);
-
+    const preferredSet = preferred ? new Set(preferred.map((p) => p.toLowerCase())) : null;
     const available = isEngineAvailable(converter);
 
-    for (const rawFrom of inputs) {
+    for (const pair of rawPairs) {
       if (catalog.length >= MAX_CATALOG_SIZE) break;
-      const from = rawFrom.toLowerCase();
-      for (const rawTo of targets) {
-        if (catalog.length >= MAX_CATALOG_SIZE) break;
-        const to = rawTo.toLowerCase();
-        if (from === to) continue;
-        // Skip IM6 PDF since builtin handles image->pdf
-        if (converter === "imagemagick" && to === "pdf") continue;
-        const key = `${from}->${to}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-
-        const category = classifyPair(from, to, converter);
-        const fromUpper = from.toUpperCase();
-        const toUpper = to.toUpperCase();
-
-        catalog.push({
-          id: `${from}-to-${to}`,
-          title: `${fromUpper} to ${toUpper}`,
-          description: `Convert ${fromUpper} files to ${toUpper} format using ${converter}.`,
-          category,
-          categoryLabel: CATEGORY_LABELS[category],
-          from,
-          to,
-          converter,
-          available,
-        });
+      const from = pair.from.toLowerCase();
+      const to = pair.to.toLowerCase();
+      if (from === to) continue;
+      if (preferredSet && (!preferredSet.has(from) || !preferredSet.has(to))) continue;
+      if (converter === "imagemagick" && (IMAGEMAGICK_BLOCKED_TARGETS.has(from) || IMAGEMAGICK_BLOCKED_TARGETS.has(to))) {
+        continue;
       }
+      if (converter === "ffmpeg" && AUDIO_EXTS.has(from) && !AUDIO_EXTS.has(to)) {
+        continue;
+      }
+      const key = `${from}->${to}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      const category = classifyPair(from, to, converter);
+      const fromUpper = from.toUpperCase();
+      const toUpper = to.toUpperCase();
+
+      catalog.push({
+        id: `${from}-to-${to}`,
+        title: `${fromUpper} to ${toUpper}`,
+        description: `Convert ${fromUpper} files to ${toUpper} format using ${converter}.`,
+        category,
+        categoryLabel: CATEGORY_LABELS[category],
+        from,
+        to,
+        converter,
+        available,
+      });
     }
   }
 

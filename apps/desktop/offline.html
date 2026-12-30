@@ -221,18 +221,20 @@
         </div>
       </form>
 
+      <div class="actions">
+        <button id="local-btn" type="button" class="btn-primary" style="grid-column: span 2">Use Offline App</button>
+      </div>
+
       <div class="footer-links">
         <button id="login-btn" type="button" class="link-btn">Open Sign In</button>
-        <button id="reset-btn" type="button" class="link-btn muted">Reset Default URL</button>
+        <button id="reset-btn" type="button" class="link-btn muted">Offline Home</button>
         <button id="releases-btn" type="button" class="link-btn muted">GitHub Releases</button>
       </div>
     </main>
 
     <script>
       const params = new URLSearchParams(window.location.search);
-      const currentUrl =
-        params.get("url") ||
-        "https://ais-pre-gjmhee2oenecbqmoh45r3h-252091851421.asia-southeast1.run.app";
+      const currentUrl = params.get("url") || "";
       const code = (params.get("code") || "").trim();
       const reason = (params.get("reason") || "").trim();
 
@@ -273,11 +275,17 @@
         }
       });
 
+      document.getElementById("local-btn").addEventListener("click", () => {
+        if (desktop && desktop.openLocalApp) {
+          desktop.openLocalApp();
+        }
+      });
+
       document.getElementById("reset-btn").addEventListener("click", () => {
         if (desktop) {
           desktop.resetServerUrl();
         } else {
-          urlInput.value = params.get("defaultUrl") || currentUrl;
+          urlInput.value = "";
         }
       });
 

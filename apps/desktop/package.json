@@ -28,7 +28,9 @@
     "files": [
       "main.js",
       "preload.js",
+      "local-converter.js",
       "offline.html",
+      "www/**/*",
       "app-config.json",
       "package.json"
     ],
