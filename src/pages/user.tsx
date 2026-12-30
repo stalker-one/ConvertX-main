@@ -1,9 +1,9 @@
 import bcrypt from "bcryptjs";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 
 import { BaseHtml } from "../components/base";
 import { Header } from "../components/header";
-import db from "../db/db";
+import db, { setUserEmailVerified, type VerificationPurpose } from "../db/db";
 import { User } from "../db/types";
 import { clearCookieOptions, getCookieOptions } from "../helpers/cookies";
 import {
@@ -13,16 +13,57 @@ import {
   HIDE_HISTORY,
   WEBROOT,
 } from "../helpers/env";
+import {
+  EmailNotConfiguredError,
+  getResendCooldownSeconds,
+  isEmailConfigured,
+  issueAndSendVerificationCode,
+  maskEmail,
+  RateLimitError,
+  verifySubmittedCode,
+} from "../services/emailOtp";
 import { requireAuth, sendHtml, verifyAuthToken } from "../services/user";
 
 export let FIRST_RUN = db.query("SELECT * FROM users").get() === null || false;
 
 const ANON_ID_THRESHOLD = 2 ** 24;
+const PENDING_COOKIE_NAME = "cx_pending";
+const PENDING_TTL_SECONDS = 15 * 60;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+interface PendingChallenge {
+  uid: string;
+  email: string;
+  purpose: VerificationPurpose;
+}
 
 function isRegisteredUserId(id: string | undefined): boolean {
   if (!id) return false;
   const numericId = Number.parseInt(id, 10);
   return Number.isFinite(numericId) && numericId > 0 && numericId < ANON_ID_THRESHOLD;
+}
+
+function readPendingChallenge(req: FastifyRequest): PendingChallenge | null {
+  const token = req.cookies[PENDING_COOKIE_NAME];
+  if (!token) return null;
+  try {
+    const payload = req.server.jwt.verify<Partial<PendingChallenge> & { kind?: string }>(token);
+    if (
+      payload?.kind !== "email_otp" ||
+      typeof payload.uid !== "string" ||
+      typeof payload.email !== "string" ||
+      (payload.purpose !== "signup" && payload.purpose !== "login" && payload.purpose !== "email_change")
+    ) {
+      return null;
+    }
+    return {
+      uid: payload.uid,
+      email: payload.email.trim().toLowerCase(),
+      purpose: payload.purpose,
+    };
+  } catch {
+    return null;
+  }
 }
 
 function ErrorBanner({ message }: { message: string }) {
@@ -33,6 +74,35 @@ function ErrorBanner({ message }: { message: string }) {
     >
       <p safe>{message}</p>
     </div>
+  );
+}
+
+function InfoBanner({ message }: { message: string }) {
+  return (
+    <div
+      class="rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-4 py-2.5 text-sm text-cyan-800 dark:text-cyan-200"
+      role="status"
+    >
+      <p safe>{message}</p>
+    </div>
+  );
+}
+
+function SuccessBanner({ message }: { message: string }) {
+  return (
+    <div
+      class="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200"
+      role="status"
+    >
+      <p safe>{message}</p>
+    </div>
+  );
+}
+
+function MailSetupNotice() {
+  if (isEmailConfigured()) return null;
+  return (
+    <InfoBanner message="Email verification delivery isn't configured on this server yet. An administrator needs to set RESEND_API_KEY or SMTP environment variables (SMTP_HOST, SMTP_USER, SMTP_PASS, MAIL_FROM) so 6-digit verification codes can be delivered." />
   );
 }
 
@@ -50,7 +120,7 @@ function AuthShell({
   children: JSX.Element;
 }) {
   return (
-    <main class="relative flex w-full flex-1 items-center justify-center overflow-hidden bg-subtle px-4 py-12 sm:py-16">
+    <main class="relative flex w-full flex-1 items-center justify-center overflow-hidden bg-subtle px-4 py-10 sm:py-16">
       <div
         aria-hidden="true"
         class="pointer-events-none absolute left-1/2 top-[-6rem] h-80 w-[40rem] -translate-x-1/2 rounded-full bg-violet-600/20 blur-3xl"
@@ -99,7 +169,7 @@ function AuthShell({
   );
 }
 
-function LoginPage({ error, email = "" }: { error?: string; email?: string }) {
+function LoginPage({ error, info, email = "" }: { error?: string; info?: string; email?: string }) {
   return (
     <BaseHtml webroot={WEBROOT} title="ConvertX — Sign in">
       <>
@@ -112,12 +182,14 @@ function LoginPage({ error, email = "" }: { error?: string; email?: string }) {
           isRegisteredUser={false}
         />
         <AuthShell
-          badge="Account Access"
+          badge="2-Step Email Sign In"
           title="Welcome"
           accent="back"
-          subtitle="Sign in to keep your conversion history and account settings synced."
+          subtitle="Enter your email and password. We'll send a 6-digit verification code to your inbox to finish signing in."
         >
           <form method="post" class="flex flex-col gap-4">
+            <MailSetupNotice />
+            {info ? <InfoBanner message={info} /> : null}
             {error ? <ErrorBanner message={error} /> : null}
             <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
               Email
@@ -144,9 +216,9 @@ function LoginPage({ error, email = "" }: { error?: string; email?: string }) {
               />
             </label>
             <button type="submit" class="btn-primary mt-1 h-11 w-full">
-              Sign in
+              Continue with verification code
             </button>
-            <div class="flex items-center justify-between gap-3 border-t border-line pt-4 text-xs text-ink-secondary">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs text-ink-secondary">
               {ACCOUNT_REGISTRATION ? (
                 <a href={`${WEBROOT}/register`} class="font-semibold text-cyan-accent hover:underline">
                   Create account
@@ -178,12 +250,13 @@ function RegisterPage({ error, email = "" }: { error?: string; email?: string })
           isRegisteredUser={false}
         />
         <AuthShell
-          badge="Create Account"
+          badge="Email Verification Signup"
           title="Join"
           accent="ConvertX"
-          subtitle="Create a free account to manage your conversions across web, desktop, and mobile."
+          subtitle="Create an account and verify your email with a 6-digit code sent straight to your inbox."
         >
           <form method="post" class="flex flex-col gap-4">
+            <MailSetupNotice />
             {error ? <ErrorBanner message={error} /> : null}
             <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
               Email
@@ -204,16 +277,16 @@ function RegisterPage({ error, email = "" }: { error?: string; email?: string })
                 type="password"
                 name="password"
                 class="input-field h-11"
-                placeholder="Create a strong password"
+                placeholder="At least 6 characters"
                 autocomplete="new-password"
                 minlength={6}
                 required
               />
             </label>
             <button type="submit" class="btn-primary mt-1 h-11 w-full">
-              Create account
+              Create account &amp; send code
             </button>
-            <div class="flex items-center justify-between gap-3 border-t border-line pt-4 text-xs text-ink-secondary">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs text-ink-secondary">
               <a href={`${WEBROOT}/login`} class="font-semibold text-cyan-accent hover:underline">
                 Already have an account?
               </a>
@@ -228,7 +301,104 @@ function RegisterPage({ error, email = "" }: { error?: string; email?: string })
   );
 }
 
-function AccountPage({ email, error }: { email: string; error?: string }) {
+function VerifyEmailPage({
+  email,
+  purpose,
+  error,
+  notice,
+  cooldownSeconds = 0,
+}: {
+  email: string;
+  purpose: VerificationPurpose;
+  error?: string;
+  notice?: string;
+  cooldownSeconds?: number;
+}) {
+  const masked = maskEmail(email);
+  const badge =
+    purpose === "signup"
+      ? "Verify New Account"
+      : purpose === "email_change"
+        ? "Confirm New Email"
+        : "Verify Sign In";
+  const subtitle = `Enter the 6-digit code we sent to ${masked}. It expires in 10 minutes.`;
+
+  return (
+    <BaseHtml webroot={WEBROOT} title="ConvertX — Verify Email">
+      <>
+        <Header
+          webroot={WEBROOT}
+          branding={BRANDING}
+          accountRegistration={ACCOUNT_REGISTRATION}
+          allowUnauthenticated={ALLOW_UNAUTHENTICATED}
+          hideHistory={HIDE_HISTORY}
+          isRegisteredUser={purpose === "email_change"}
+          loggedIn={purpose === "email_change"}
+        />
+        <AuthShell badge={badge} title="Check your" accent="email" subtitle={subtitle}>
+          <div class="flex flex-col gap-4">
+            {notice ? <SuccessBanner message={notice} /> : null}
+            {error ? <ErrorBanner message={error} /> : null}
+
+            <form method="post" action={`${WEBROOT}/verify-email`} class="flex flex-col gap-4">
+              <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
+                6-digit verification code
+                <input
+                  type="text"
+                  name="code"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxlength={6}
+                  minlength={6}
+                  class="input-field h-12 text-center font-mono text-2xl font-bold tracking-[0.45em] text-ink"
+                  placeholder="000000"
+                  autofocus
+                  required
+                />
+              </label>
+              <button type="submit" class="btn-primary h-11 w-full">
+                {purpose === "signup"
+                  ? "Verify & activate account"
+                  : purpose === "email_change"
+                    ? "Verify & update email"
+                    : "Verify & sign in"}
+              </button>
+            </form>
+
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs text-ink-secondary">
+              <form method="post" action={`${WEBROOT}/verify-email/resend`}>
+                <button
+                  type="submit"
+                  class="cursor-pointer font-semibold text-cyan-accent hover:underline"
+                >
+                  {cooldownSeconds > 0 ? `Resend code (${cooldownSeconds}s)` : "Resend code"}
+                </button>
+              </form>
+              <form method="post" action={`${WEBROOT}/verify-email/cancel`}>
+                <button type="submit" class="cursor-pointer hover:text-ink hover:underline">
+                  Cancel
+                </button>
+              </form>
+            </div>
+          </div>
+        </AuthShell>
+      </>
+    </BaseHtml>
+  );
+}
+
+function AccountPage({
+  email,
+  emailVerified,
+  error,
+  notice,
+}: {
+  email: string;
+  emailVerified: boolean;
+  error?: string | undefined;
+  notice?: string | undefined;
+}) {
   return (
     <BaseHtml webroot={WEBROOT} title="ConvertX — Account">
       <>
@@ -242,13 +412,26 @@ function AccountPage({ email, error }: { email: string; error?: string }) {
           isRegisteredUser
         />
         <AuthShell
-          badge="Account Settings"
+          badge={emailVerified ? "Verified Account" : "Account Settings"}
           title="Manage"
           accent="profile"
-          subtitle="Update your email address or change your password."
+          subtitle="Update your email (verified with a 6-digit code) or change your password."
         >
           <form method="post" class="flex flex-col gap-4">
+            {notice ? <SuccessBanner message={notice} /> : null}
             {error ? <ErrorBanner message={error} /> : null}
+            <div class="flex items-center justify-between rounded-xl border border-line bg-canvas/50 px-3.5 py-2.5 text-xs">
+              <span class="font-medium text-ink-secondary">Email status</span>
+              <span
+                class={
+                  emailVerified
+                    ? "font-semibold text-emerald-600 dark:text-emerald-400"
+                    : "font-semibold text-amber-600 dark:text-amber-400"
+                }
+              >
+                {emailVerified ? "Verified" : "Unverified"}
+              </span>
+            </div>
             <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
               Email
               <input
@@ -285,7 +468,7 @@ function AccountPage({ email, error }: { email: string; error?: string }) {
             <button type="submit" class="btn-primary mt-1 h-11 w-full">
               Save changes
             </button>
-            <div class="flex items-center justify-between gap-3 border-t border-line pt-4 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4 text-xs">
               <a
                 href={`${WEBROOT}/history`}
                 class="font-medium text-ink-secondary hover:text-ink hover:underline"
@@ -319,9 +502,10 @@ export async function userRoutes(fastify: FastifyInstance) {
           badge="First Run Setup"
           title="Welcome to"
           accent="ConvertX"
-          subtitle="Create your administrator account to get started."
+          subtitle="Create your administrator account and confirm your email address with a 6-digit verification code."
         >
           <form method="post" action={`${WEBROOT}/register`} class="flex flex-col gap-4">
+            <MailSetupNotice />
             <label class="flex flex-col gap-1.5 text-sm font-medium text-ink">
               Email
               <input
@@ -340,14 +524,14 @@ export async function userRoutes(fastify: FastifyInstance) {
                 type="password"
                 name="password"
                 class="input-field h-11"
-                placeholder="Create a password"
+                placeholder="At least 6 characters"
                 autocomplete="new-password"
                 minlength={6}
                 required
               />
             </label>
             <button type="submit" class="btn-primary mt-1 h-11 w-full">
-              Create account
+              Create account &amp; send code
             </button>
           </form>
         </AuthShell>
@@ -381,10 +565,10 @@ export async function userRoutes(fastify: FastifyInstance) {
 
     const email = req.body?.email?.trim().toLowerCase() ?? "";
     const password = req.body?.password ?? "";
-    if (!email || !password) {
+    if (!email || !EMAIL_RE.test(email) || !password) {
       return sendHtml(
         reply,
-        <RegisterPage error="Email and password are required." email={email} />,
+        <RegisterPage error="Enter a valid email address and password." email={email} />,
         400,
       );
     }
@@ -397,19 +581,45 @@ export async function userRoutes(fastify: FastifyInstance) {
       );
     }
 
-    const existingUser = db.query("SELECT * FROM users WHERE email = ?").get(email);
-    if (existingUser) {
+    const existingUser = db.query("SELECT * FROM users WHERE email = ?").as(User).get(email);
+    if (existingUser && existingUser.email_verified) {
       return sendHtml(
         reply,
-        <RegisterPage error="That email is already registered." email={email} />,
+        <RegisterPage error="That email is already registered. Please sign in." email={email} />,
         409,
       );
     }
 
-    const savedPassword = await bcrypt.hash(password, 10);
-    db.query("INSERT INTO users (email, password) VALUES (?, ?)").run(email, savedPassword);
+    if (!isEmailConfigured()) {
+      return sendHtml(
+        reply,
+        <RegisterPage
+          error="Email delivery isn't configured yet. Set RESEND_API_KEY or SMTP settings in environment secrets so verification codes can be sent."
+          email={email}
+        />,
+        503,
+      );
+    }
 
-    const user = db.query("SELECT * FROM users WHERE email = ?").as(User).get(email);
+    let user = existingUser;
+    if (existingUser) {
+      const matchesExisting = await bcrypt.compare(password, existingUser.password);
+      if (!matchesExisting) {
+        return sendHtml(
+          reply,
+          <RegisterPage
+            error="An unverified signup already exists for this email. Enter the original password or sign in."
+            email={email}
+          />,
+          409,
+        );
+      }
+    } else {
+      const savedPassword = await bcrypt.hash(password, 10);
+      db.query("INSERT INTO users (email, password) VALUES (?, ?)").run(email, savedPassword);
+      user = db.query("SELECT * FROM users WHERE email = ?").as(User).get(email);
+    }
+
     if (!user) {
       return sendHtml(
         reply,
@@ -418,14 +628,25 @@ export async function userRoutes(fastify: FastifyInstance) {
       );
     }
 
-    if (FIRST_RUN) {
-      FIRST_RUN = false;
+    try {
+      await issueAndSendVerificationCode({
+        userId: user.id,
+        email: user.email,
+        purpose: "signup",
+        clientIp: req.ip,
+      });
+    } catch (err) {
+      const status = err instanceof EmailNotConfiguredError ? 503 : err instanceof RateLimitError ? 429 : 502;
+      const msg = err instanceof Error ? err.message : "Could not send verification email.";
+      return sendHtml(reply, <RegisterPage error={msg} email={email} />, status);
     }
 
-    const accessToken = fastify.jwt.sign({ id: String(user.id) }, { expiresIn: "7d" });
-    reply.setCookie("auth", accessToken, getCookieOptions(req, 60 * 60 * 24 * 7));
-
-    return reply.redirect(`${WEBROOT}/`, 302);
+    const pendingToken = fastify.jwt.sign(
+      { kind: "email_otp", uid: String(user.id), email: user.email, purpose: "signup" },
+      { expiresIn: `${PENDING_TTL_SECONDS}s` },
+    );
+    reply.setCookie(PENDING_COOKIE_NAME, pendingToken, getCookieOptions(req, PENDING_TTL_SECONDS));
+    return reply.redirect(`${WEBROOT}/verify-email`, 302);
   });
 
   fastify.get("/login", async (req, reply) => {
@@ -464,34 +685,215 @@ export async function userRoutes(fastify: FastifyInstance) {
       return sendHtml(reply, <LoginPage error="Invalid email or password." email={email} />, 403);
     }
 
-    const accessToken = fastify.jwt.sign({ id: String(existingUser.id) }, { expiresIn: "7d" });
-    reply.setCookie("auth", accessToken, getCookieOptions(req, 60 * 60 * 24 * 7));
+    if (!isEmailConfigured()) {
+      return sendHtml(
+        reply,
+        <LoginPage
+          error="Email delivery isn't configured yet. Set RESEND_API_KEY or SMTP settings in environment secrets to send your sign-in code."
+          email={email}
+        />,
+        503,
+      );
+    }
 
+    const purpose: VerificationPurpose = existingUser.email_verified ? "login" : "signup";
+    try {
+      await issueAndSendVerificationCode({
+        userId: existingUser.id,
+        email: existingUser.email,
+        purpose,
+        clientIp: req.ip,
+      });
+    } catch (err) {
+      const status = err instanceof EmailNotConfiguredError ? 503 : err instanceof RateLimitError ? 429 : 502;
+      const msg = err instanceof Error ? err.message : "Could not send verification email.";
+      return sendHtml(reply, <LoginPage error={msg} email={email} />, status);
+    }
+
+    const pendingToken = fastify.jwt.sign(
+      { kind: "email_otp", uid: String(existingUser.id), email: existingUser.email, purpose },
+      { expiresIn: `${PENDING_TTL_SECONDS}s` },
+    );
+    reply.setCookie(PENDING_COOKIE_NAME, pendingToken, getCookieOptions(req, PENDING_TTL_SECONDS));
+    return reply.redirect(`${WEBROOT}/verify-email`, 302);
+  });
+
+  fastify.get("/verify-email", async (req, reply) => {
+    const pending = readPendingChallenge(req);
+    if (!pending) {
+      return reply.redirect(`${WEBROOT}/login`, 302);
+    }
+    const cooldownSeconds = getResendCooldownSeconds(
+      Number(pending.uid),
+      pending.email,
+      pending.purpose,
+    );
+    return sendHtml(
+      reply,
+      <VerifyEmailPage
+        email={pending.email}
+        purpose={pending.purpose}
+        cooldownSeconds={cooldownSeconds}
+        notice="A 6-digit verification code has been sent to your email."
+      />,
+    );
+  });
+
+  fastify.post<{ Body: { code?: string } }>("/verify-email", async (req, reply) => {
+    const pending = readPendingChallenge(req);
+    if (!pending) {
+      return reply.redirect(`${WEBROOT}/login`, 302);
+    }
+
+    const userId = Number(pending.uid);
+    const result = verifySubmittedCode({
+      userId,
+      email: pending.email,
+      purpose: pending.purpose,
+      code: req.body?.code ?? "",
+    });
+
+    if (!result.ok) {
+      const cooldownSeconds = getResendCooldownSeconds(userId, pending.email, pending.purpose);
+      return sendHtml(
+        reply,
+        <VerifyEmailPage
+          email={pending.email}
+          purpose={pending.purpose}
+          error={result.error}
+          cooldownSeconds={cooldownSeconds}
+        />,
+        400,
+      );
+    }
+
+    const userRecord = db.query("SELECT * FROM users WHERE id = ?").as(User).get(userId);
+    if (!userRecord) {
+      reply.clearCookie(PENDING_COOKIE_NAME, clearCookieOptions(req));
+      return reply.redirect(`${WEBROOT}/login`, 302);
+    }
+
+    if (pending.purpose === "email_change") {
+      const taken = db.query("SELECT id FROM users WHERE email = ?").as(User).get(pending.email);
+      if (taken && taken.id !== userId) {
+        reply.clearCookie(PENDING_COOKIE_NAME, clearCookieOptions(req));
+        return sendHtml(
+          reply,
+          <AccountPage
+            email={userRecord.email}
+            emailVerified={Boolean(userRecord.email_verified)}
+            error="That email address is already registered to another account."
+          />,
+          409,
+        );
+      }
+      db.query("UPDATE users SET email=?, email_verified=? WHERE id=?").run(
+        pending.email,
+        1,
+        userId,
+      );
+      reply.clearCookie(PENDING_COOKIE_NAME, clearCookieOptions(req));
+      return reply.redirect(`${WEBROOT}/account?updated=email`, 302);
+    }
+
+    setUserEmailVerified(userId, true);
+    if (FIRST_RUN) {
+      FIRST_RUN = false;
+    }
+
+    reply.clearCookie(PENDING_COOKIE_NAME, clearCookieOptions(req));
+    const accessToken = fastify.jwt.sign({ id: String(userRecord.id) }, { expiresIn: "7d" });
+    reply.setCookie("auth", accessToken, getCookieOptions(req, 60 * 60 * 24 * 7));
     return reply.redirect(`${WEBROOT}/`, 302);
+  });
+
+  fastify.post("/verify-email/resend", async (req, reply) => {
+    const pending = readPendingChallenge(req);
+    if (!pending) {
+      return reply.redirect(`${WEBROOT}/login`, 302);
+    }
+
+    const userId = Number(pending.uid);
+    try {
+      const { cooldownSeconds } = await issueAndSendVerificationCode({
+        userId,
+        email: pending.email,
+        purpose: pending.purpose,
+        clientIp: req.ip,
+      });
+      return sendHtml(
+        reply,
+        <VerifyEmailPage
+          email={pending.email}
+          purpose={pending.purpose}
+          notice="We sent a fresh 6-digit verification code to your email."
+          cooldownSeconds={cooldownSeconds}
+        />,
+      );
+    } catch (err) {
+      const cooldownSeconds = getResendCooldownSeconds(userId, pending.email, pending.purpose);
+      const status = err instanceof EmailNotConfiguredError ? 503 : err instanceof RateLimitError ? 429 : 502;
+      const msg = err instanceof Error ? err.message : "Could not resend verification code.";
+      return sendHtml(
+        reply,
+        <VerifyEmailPage
+          email={pending.email}
+          purpose={pending.purpose}
+          error={msg}
+          cooldownSeconds={cooldownSeconds}
+        />,
+        status,
+      );
+    }
+  });
+
+  fastify.post("/verify-email/cancel", async (req, reply) => {
+    reply.clearCookie(PENDING_COOKIE_NAME, clearCookieOptions(req));
+    return reply.redirect(`${WEBROOT}/login`, 302);
   });
 
   fastify.get("/logoff", async (req, reply) => {
     reply.clearCookie("auth", clearCookieOptions(req));
+    reply.clearCookie(PENDING_COOKIE_NAME, clearCookieOptions(req));
     return reply.redirect(`${WEBROOT}/login`, 302);
   });
 
   fastify.post("/logoff", async (req, reply) => {
     reply.clearCookie("auth", clearCookieOptions(req));
+    reply.clearCookie(PENDING_COOKIE_NAME, clearCookieOptions(req));
     return reply.redirect(`${WEBROOT}/login`, 302);
   });
 
-  fastify.get("/account", { preHandler: [requireAuth] }, async (req, reply) => {
-    if (!req.authUser || !isRegisteredUserId(req.authUser.id)) {
-      return reply.redirect(`${WEBROOT}/login`, 302);
-    }
+  fastify.get<{ Querystring: { updated?: string } }>(
+    "/account",
+    { preHandler: [requireAuth] },
+    async (req, reply) => {
+      if (!req.authUser || !isRegisteredUserId(req.authUser.id)) {
+        return reply.redirect(`${WEBROOT}/login`, 302);
+      }
 
-    const userData = db.query("SELECT * FROM users WHERE id = ?").as(User).get(req.authUser.id);
-    if (!userData) {
-      return reply.redirect(`${WEBROOT}/login`, 302);
-    }
+      const userData = db.query("SELECT * FROM users WHERE id = ?").as(User).get(req.authUser.id);
+      if (!userData) {
+        return reply.redirect(`${WEBROOT}/login`, 302);
+      }
 
-    return sendHtml(reply, <AccountPage email={userData.email} />);
-  });
+      const notice =
+        req.query.updated === "email"
+          ? "Your new email address has been verified and saved."
+          : req.query.updated === "password"
+            ? "Your password has been updated."
+            : undefined;
+
+      return sendHtml(
+        reply,
+        <AccountPage
+          email={userData.email}
+          emailVerified={Boolean(userData.email_verified)}
+          notice={notice}
+        />,
+      );
+    },
+  );
 
   fastify.post<{ Body: { email?: string; newPassword?: string; password?: string } }>(
     "/account",
@@ -519,47 +921,95 @@ export async function userRoutes(fastify: FastifyInstance) {
       if (!validPassword) {
         return sendHtml(
           reply,
-          <AccountPage email={emailValue} error="Current password is incorrect." />,
+          <AccountPage
+            email={emailValue}
+            emailVerified={Boolean(existingUser.email_verified)}
+            error="Current password is incorrect."
+          />,
           403,
         );
-      }
-
-      const fields: string[] = [];
-      const values: string[] = [];
-
-      if (body.email?.trim()) {
-        const normalizedEmail = body.email.trim().toLowerCase();
-        const existingEmailUser = db
-          .query("SELECT id FROM users WHERE email = ?")
-          .as(User)
-          .get(normalizedEmail);
-        if (existingEmailUser && existingEmailUser.id.toString() !== user.id) {
-          return sendHtml(
-            reply,
-            <AccountPage email={emailValue} error="That email is already in use." />,
-            409,
-          );
-        }
-        fields.push("email");
-        values.push(normalizedEmail);
       }
 
       if (body.newPassword) {
         if (body.newPassword.length < 6) {
           return sendHtml(
             reply,
-            <AccountPage email={emailValue} error="New password must be at least 6 characters." />,
+            <AccountPage
+              email={emailValue}
+              emailVerified={Boolean(existingUser.email_verified)}
+              error="New password must be at least 6 characters."
+            />,
             400,
           );
         }
-        fields.push("password");
-        values.push(await bcrypt.hash(body.newPassword, 10));
+        const hashed = await bcrypt.hash(body.newPassword, 10);
+        db.query("UPDATE users SET password=? WHERE id=?").run(hashed, existingUser.id);
       }
 
-      if (fields.length > 0) {
-        db.query(
-          `UPDATE users SET ${fields.map((field) => `${field}=?`).join(", ")} WHERE id=?`,
-        ).run(...values, user.id);
+      const requestedEmail = body.email?.trim().toLowerCase() || existingUser.email;
+      if (requestedEmail !== existingUser.email) {
+        if (!EMAIL_RE.test(requestedEmail)) {
+          return sendHtml(
+            reply,
+            <AccountPage
+              email={requestedEmail}
+              emailVerified={Boolean(existingUser.email_verified)}
+              error="Enter a valid email address."
+            />,
+            400,
+          );
+        }
+        const existingEmailUser = db
+          .query("SELECT id FROM users WHERE email = ?")
+          .as(User)
+          .get(requestedEmail);
+        if (existingEmailUser && existingEmailUser.id !== existingUser.id) {
+          return sendHtml(
+            reply,
+            <AccountPage
+              email={requestedEmail}
+              emailVerified={Boolean(existingUser.email_verified)}
+              error="That email is already in use."
+            />,
+            409,
+          );
+        }
+        try {
+          await issueAndSendVerificationCode({
+            userId: existingUser.id,
+            email: requestedEmail,
+            purpose: "email_change",
+            clientIp: req.ip,
+          });
+        } catch (err) {
+          const status = err instanceof EmailNotConfiguredError ? 503 : err instanceof RateLimitError ? 429 : 502;
+          const msg = err instanceof Error ? err.message : "Could not send verification code.";
+          return sendHtml(
+            reply,
+            <AccountPage
+              email={requestedEmail}
+              emailVerified={Boolean(existingUser.email_verified)}
+              error={msg}
+            />,
+            status,
+          );
+        }
+
+        const pendingToken = fastify.jwt.sign(
+          {
+            kind: "email_otp",
+            uid: String(existingUser.id),
+            email: requestedEmail,
+            purpose: "email_change",
+          },
+          { expiresIn: `${PENDING_TTL_SECONDS}s` },
+        );
+        reply.setCookie(PENDING_COOKIE_NAME, pendingToken, getCookieOptions(req, PENDING_TTL_SECONDS));
+        return reply.redirect(`${WEBROOT}/verify-email`, 302);
+      }
+
+      if (body.newPassword) {
+        return reply.redirect(`${WEBROOT}/account?updated=password`, 302);
       }
 
       return reply.redirect(`${WEBROOT}/`, 302);

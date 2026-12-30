@@ -5,6 +5,21 @@ interface UserRow {
   id: number;
   email: string;
   password: string;
+  email_verified: number;
+}
+
+export type VerificationPurpose = "signup" | "login" | "email_change";
+
+export interface EmailVerificationRow {
+  id: number;
+  user_id: number;
+  email: string;
+  purpose: VerificationPurpose;
+  code_hash: string;
+  attempts: number;
+  expires_at: string;
+  consumed: number;
+  created_at: string;
 }
 
 interface JobRow {
@@ -28,10 +43,12 @@ type AnyRow = Record<string, unknown>;
 const users: UserRow[] = [];
 const jobs: JobRow[] = [];
 const fileNames: FileNameRow[] = [];
+const emailVerifications: EmailVerificationRow[] = [];
 
 let nextUserId = 1;
 let nextJobId = 1;
 let nextFileNameId = 1;
+let nextVerificationId = 1;
 
 function normalizeParams(args: unknown[]): unknown[] {
   return args;
@@ -62,6 +79,7 @@ function executeQuery(sql: string, rawArgs: unknown[]) {
       id: nextUserId++,
       email: String(args[0] ?? ""),
       password: String(args[1] ?? ""),
+      email_verified: 0,
     };
     users.push(row);
     return [{ id: row.id }];
@@ -76,6 +94,7 @@ function executeQuery(sql: string, rawArgs: unknown[]) {
       fields.forEach((field, idx) => {
         if (field === "email") user.email = String(args[idx] ?? "");
         if (field === "password") user.password = String(args[idx] ?? "");
+        if (field === "email_verified") user.email_verified = Number(args[idx] ?? 0) ? 1 : 0;
       });
     }
     return [];
@@ -239,6 +258,86 @@ const db: InMemoryDatabase = {
     // No-op
   },
 };
+
+export function setUserEmailVerified(userId: number, verified: boolean): void {
+  const user = users.find((u) => u.id === userId);
+  if (user) {
+    user.email_verified = verified ? 1 : 0;
+  }
+}
+
+export function invalidatePendingVerifications(
+  userId: number,
+  email: string,
+  purpose: VerificationPurpose,
+): void {
+  const normEmail = email.trim().toLowerCase();
+  for (const row of emailVerifications) {
+    if (row.user_id === userId && row.email === normEmail && row.purpose === purpose && row.consumed === 0) {
+      row.consumed = 1;
+    }
+  }
+}
+
+export function createVerificationRecord(input: {
+  userId: number;
+  email: string;
+  purpose: VerificationPurpose;
+  codeHash: string;
+  expiresAt: string;
+}): EmailVerificationRow {
+  const normEmail = input.email.trim().toLowerCase();
+  invalidatePendingVerifications(input.userId, normEmail, input.purpose);
+  const row: EmailVerificationRow = {
+    id: nextVerificationId++,
+    user_id: input.userId,
+    email: normEmail,
+    purpose: input.purpose,
+    code_hash: input.codeHash,
+    attempts: 0,
+    expires_at: input.expiresAt,
+    consumed: 0,
+    created_at: new Date().toISOString(),
+  };
+  emailVerifications.push(row);
+  // Keep bounded memory footprint
+  if (emailVerifications.length > 5000) {
+    emailVerifications.splice(0, emailVerifications.length - 5000);
+  }
+  return { ...row };
+}
+
+export function getLatestVerification(
+  userId: number,
+  email: string,
+  purpose: VerificationPurpose,
+): EmailVerificationRow | null {
+  const normEmail = email.trim().toLowerCase();
+  for (let i = emailVerifications.length - 1; i >= 0; i--) {
+    const row = emailVerifications[i];
+    if (row && row.user_id === userId && row.email === normEmail && row.purpose === purpose) {
+      return { ...row };
+    }
+  }
+  return null;
+}
+
+export function incrementVerificationAttempts(id: number, maxAttempts: number): number {
+  const row = emailVerifications.find((r) => r.id === id);
+  if (!row) return maxAttempts;
+  row.attempts += 1;
+  if (row.attempts >= maxAttempts) {
+    row.consumed = 1;
+  }
+  return row.attempts;
+}
+
+export function consumeVerificationRecord(id: number): void {
+  const row = emailVerifications.find((r) => r.id === id);
+  if (row) {
+    row.consumed = 1;
+  }
+}
 
 console.warn("[ConvertX] Using in-memory database (bun:sqlite replaced for Node.js runtime).");
 
