@@ -25,11 +25,11 @@ export async function listConvertersRoutes(fastify: FastifyInstance) {
             <div class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6">
               <div class="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
                 <div>
-                  <h1 class="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-                    All converter engines
+                  <h1 class="font-display text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+                    Conversion <span class="cx-grad-text">engines</span>
                   </h1>
                   <p class="mt-1 text-sm text-ink-secondary tabular-nums">
-                    {entries.length} registered conversion engines and their supported formats.
+                    {entries.length} registered engines powering 1,800+ formats with zero API keys.
                   </p>
                 </div>
                 <input
@@ -50,23 +50,33 @@ export async function listConvertersRoutes(fastify: FastifyInstance) {
                     <article
                       data-converter-card="true"
                       data-search={searchText}
-                      class="panel flex flex-col gap-3 p-5"
+                      class="cx-glass flex flex-col gap-3 rounded-2xl p-5 transition-colors hover:border-violet-400/50"
                     >
-                      <div class="flex items-baseline justify-between gap-3">
-                        <h2 class="text-base font-bold text-ink" safe>
-                          {converter}
-                        </h2>
+                      <div class="flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5">
+                          <span
+                            class={
+                              ready
+                                ? "h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400/60"
+                                : "h-2.5 w-2.5 shrink-0 rounded-full bg-ink-muted/40"
+                            }
+                            aria-hidden="true"
+                          />
+                          <h2 class="font-display text-base font-bold text-ink" safe>
+                            {converter}
+                          </h2>
+                        </div>
                         <span
                           class={
                             ready
-                              ? "text-xs font-medium text-emerald-700 dark:text-emerald-400 whitespace-nowrap"
-                              : "text-xs text-ink-muted whitespace-nowrap"
+                              ? "rounded-full bg-emerald-500/15 px-2.5 py-0.5 font-mono text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-300 whitespace-nowrap"
+                              : "rounded-full border border-line bg-muted px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase text-ink-muted whitespace-nowrap"
                           }
                         >
-                          {ready ? "Ready" : "Not installed"}
+                          {ready ? "Online" : "Optional"}
                         </span>
                       </div>
-                      <div class="text-xs text-ink-muted tabular-nums">
+                      <div class="font-mono text-xs text-ink-muted tabular-nums">
                         {inputs.length} input formats · {targets.length} output formats
                       </div>
                       <div class="space-y-2 border-t border-line pt-3 text-xs text-ink-secondary">

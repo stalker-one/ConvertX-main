@@ -5,9 +5,9 @@
 @plugin "tailwind-scrollbar";
 
 @theme {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
@@ -22,6 +22,8 @@
   --color-ink-secondary: var(--ink-secondary);
   --color-ink-muted: var(--ink-muted);
   --color-contrast: var(--contrast);
+  --color-cyan-accent: var(--cx-cyan);
+  --color-pink-accent: var(--cx-pink);
 }
 
 @layer base {
@@ -43,20 +45,59 @@
   }
 }
 
+.cx-grad {
+  background: linear-gradient(92deg, #8b5cf6, #d946ef 48%, #22d3ee);
+}
+
+.cx-grad-text {
+  background: linear-gradient(92deg, #7c3aed, #c026d3 48%, #0891b2);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dark .cx-grad-text {
+  background: linear-gradient(92deg, #a78bfa, #e879f9 48%, #67e8f9);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.cx-glass {
+  background: var(--cx-glass);
+  border: 1px solid var(--border-hairline);
+}
+
+.cx-progress::-webkit-progress-bar {
+  background: rgba(139, 92, 246, 0.14);
+  border-radius: 9999px;
+}
+
+.cx-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #8b5cf6, #d946ef 50%, #22d3ee);
+  border-radius: 9999px;
+}
+
+.cx-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #8b5cf6, #d946ef 50%, #22d3ee);
+  border-radius: 9999px;
+}
+
 @utility btn-primary {
-  @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0;
+  @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-bold text-white shadow-md shadow-violet-600/25 transition-all duration-150 hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0;
+  background: linear-gradient(92deg, #8b5cf6, #d946ef 48%, #22d3ee);
 }
 
 @utility btn-secondary {
-  @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-line bg-card px-4 py-2.5 text-sm font-medium text-ink transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0;
+  @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-line bg-card px-4 py-2.5 text-sm font-medium text-ink transition-all duration-150 hover:border-violet-400/50 hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0;
 }
 
 @utility panel {
-  @apply mx-auto w-full rounded-xl border border-line bg-card p-6;
+  @apply mx-auto w-full rounded-2xl border border-line bg-card p-6;
 }
 
 @utility input-field {
-  @apply w-full rounded-lg border border-line bg-canvas px-4 py-2.5 text-sm text-ink placeholder:text-ink-muted transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15;
+  @apply w-full rounded-xl border border-line-strong bg-subtle px-4 py-2.5 text-sm text-ink placeholder:text-ink-muted transition-colors focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/25;
 }
 
 @media (prefers-reduced-motion: reduce) {

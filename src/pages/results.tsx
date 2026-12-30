@@ -7,6 +7,7 @@ import { Filename, Jobs } from "../db/types";
 import { buildDownloadUrl } from "../helpers/buildDownloadUrl";
 import { clearCookieOptions } from "../helpers/cookies";
 import { ALLOW_UNAUTHENTICATED, BRANDING, WEBROOT } from "../helpers/env";
+import { getFormatColor } from "../helpers/formatColors";
 import { DeleteIcon } from "../icons/delete";
 import { DownloadIcon } from "../icons/download";
 import { EyeIcon } from "../icons/eye";
@@ -80,13 +81,13 @@ function ResultsArticle({
         <progress
           max={progressMax}
           {...(isCompleted ? { value: progressMax } : {})}
-          class="block h-2 w-full appearance-none overflow-hidden rounded-full bg-muted accent-brand [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-brand [&::-webkit-progress-bar]:rounded-full [&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-brand"
+          class="cx-progress block h-2 w-full appearance-none overflow-hidden rounded-full bg-muted"
         />
 
         <div class="overflow-x-auto">
           <table class="w-full table-auto text-left text-sm">
             <thead>
-              <tr class="border-b border-line text-xs font-semibold text-ink-muted">
+              <tr class="border-b border-line text-xs font-semibold uppercase tracking-wide text-ink-muted">
                 <th class="py-3 pr-4">File name</th>
                 <th class="py-3 pr-4">Status</th>
                 <th class="py-3 text-right">Actions</th>
@@ -94,21 +95,36 @@ function ResultsArticle({
             </thead>
             <tbody>
               {files.map((file) => {
-                const conversionFailed = ["Failed, check logs", "File type not supported"].includes(
-                  file.status,
-                );
+                const lowerStatus = file.status.toLowerCase();
+                const conversionFailed =
+                  lowerStatus.includes("fail") ||
+                  lowerStatus.includes("error") ||
+                  file.status === "File type not supported";
+                const ext = (file.output_file_name.split(".").pop() || "FILE").toUpperCase();
+                const chipColor = getFormatColor(ext);
 
                 return (
                   <tr class="border-b border-line last:border-b-0">
-                    <td safe class="max-w-[40vw] truncate py-3.5 pr-4 font-medium text-ink">
-                      {file.output_file_name}
+                    <td class="max-w-[42vw] py-3.5 pr-4 font-medium text-ink">
+                      <div class="flex min-w-0 items-center gap-2.5">
+                        <span
+                          class="inline-flex shrink-0 items-center rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-white"
+                          style={`background:${chipColor}`}
+                          safe
+                        >
+                          {ext}
+                        </span>
+                        <span class="truncate" safe>
+                          {file.output_file_name}
+                        </span>
+                      </div>
                     </td>
                     <td
                       safe
                       class={
                         conversionFailed
-                          ? "py-3.5 pr-4 text-rose-600 dark:text-rose-400"
-                          : "py-3.5 pr-4 text-emerald-700 dark:text-emerald-400"
+                          ? "py-3.5 pr-4 font-medium text-rose-600 dark:text-rose-400"
+                          : "py-3.5 pr-4 font-medium text-emerald-700 dark:text-emerald-400"
                       }
                     >
                       {file.status}

@@ -16,79 +16,14 @@ import {
   UNAUTHENTICATED_USER_SHARING,
   WEBROOT,
 } from "../helpers/env";
+import { getFormatColor } from "../helpers/formatColors";
 import {
   getCatalogStats,
   getFullToolCatalog,
-  getToolCategoryAccent,
   TOOL_CATEGORIES,
-  type ToolCategory,
 } from "../helpers/popularTools";
 import { type AuthUser, sendHtml, verifyAuthToken } from "../services/user";
 import { FIRST_RUN } from "./user";
-
-function ToolIcon({ category }: { category: ToolCategory }) {
-  if (category === "image") {
-    return (
-      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25z" />
-      </svg>
-    );
-  }
-  if (category === "video") {
-    return (
-      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z" />
-      </svg>
-    );
-  }
-  if (category === "audio") {
-    return (
-      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M9 9l10.5-3m0 6.553v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 11-.99-3.467l2.31-.66a2.25 2.25 0 001.632-2.163zm0 0V2.25L9 5.25v10.303m0 0v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 01-.99-3.467l2.31-.66A2.25 2.25 0 009 15.553z" />
-      </svg>
-    );
-  }
-  if (category === "pdf") {
-    return (
-      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-      </svg>
-    );
-  }
-  if (category === "data") {
-    return (
-      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0112 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125" />
-      </svg>
-    );
-  }
-  if (category === "vector") {
-    return (
-      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763" />
-      </svg>
-    );
-  }
-  if (category === "ebook") {
-    return (
-      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25" />
-      </svg>
-    );
-  }
-  if (category === "3d") {
-    return (
-      <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-        <path stroke-linecap="round" stroke-linejoin="round" d="M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" />
-      </svg>
-    );
-  }
-  return (
-    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
-      <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
-    </svg>
-  );
-}
 
 export async function rootRoutes(fastify: FastifyInstance) {
   fastify.get("/", async (req, reply) => {
@@ -177,20 +112,36 @@ export async function rootRoutes(fastify: FastifyInstance) {
           />
 
           <main class="w-full flex-1">
-            {/* Hero Section */}
-            <section class="border-b border-line bg-subtle">
-              <div class="mx-auto flex w-full max-w-4xl flex-col items-center px-4 py-12 text-center sm:px-6 sm:py-16">
-                <h1 class="max-w-2xl text-3xl font-extrabold tracking-tight text-ink sm:text-5xl sm:leading-tight">
-                  Free tools to convert any file easily
+            {/* Hero Section (Cosmic violet/cyan glow + search + stats strip + popular chips) */}
+            <section class="relative overflow-hidden border-b border-line bg-subtle">
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute left-1/2 top-[-6rem] h-80 w-[44rem] -translate-x-1/2 rounded-full bg-violet-600/20 blur-3xl"
+              />
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute right-[10%] top-12 h-48 w-64 rounded-full bg-cyan-500/12 blur-3xl"
+              />
+              <div class="relative mx-auto flex w-full max-w-4xl flex-col items-center px-4 py-12 text-center sm:px-6 sm:py-16">
+                <div class="cx-glass inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold text-cyan-accent">
+                  <span class="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
+                  <span class="tabular-nums">
+                    {stats.ready.toLocaleString()} tools ready right now · zero API keys
+                  </span>
+                </div>
+
+                <h1 class="mt-5 max-w-2xl font-display text-4xl font-bold tracking-tight text-ink sm:text-6xl sm:leading-[1.06]">
+                  Free tools to convert{" "}
+                  <span class="cx-grad-text">any file, easily.</span>
                 </h1>
-                <p class="mt-4 max-w-xl text-base text-ink-secondary sm:text-lg">
+                <p class="mt-4 max-w-xl text-sm text-ink-secondary sm:text-base">
                   Search {stats.total.toLocaleString()}+ conversion tools for images, video, audio, PDF, documents, ebooks, and 3D files.
                 </p>
 
-                {/* Central Search Bar */}
-                <div class="relative mt-8 w-full max-w-2xl">
+                {/* Central Search Bar with embedded gradient CTA */}
+                <div class="cx-glass mt-7 flex w-full max-w-2xl items-center gap-2 rounded-2xl p-1.5 pl-4 shadow-lg shadow-violet-950/20">
                   <svg
-                    class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted"
+                    class="h-5 w-5 shrink-0 text-ink-muted"
                     fill="none"
                     viewBox="0 0 24 24"
                     stroke="currentColor"
@@ -206,16 +157,77 @@ export async function rootRoutes(fastify: FastifyInstance) {
                   <input
                     id="tool-search"
                     type="search"
-                    placeholder="Search 1,000+ tools (e.g. PNG to JPG, FLAC to MP3, HEIC, PDF)"
+                    placeholder="Try “png to jpg”, “mp4 to gif”, or “heic”…"
                     autocomplete="off"
-                    class="h-13 w-full rounded-xl border border-line-strong bg-card pl-12 pr-4 text-sm text-ink shadow-xs placeholder:text-ink-muted transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15 sm:text-base"
+                    class="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none sm:text-base"
                   />
+                  <button
+                    type="button"
+                    id="hero-search-btn"
+                    class="btn-primary shrink-0 px-4 py-2.5 text-xs sm:px-5 sm:text-sm"
+                  >
+                    Search tools
+                  </button>
                 </div>
 
-                {/* Unboxed quiet summary line */}
-                <p class="mt-5 text-xs text-ink-muted sm:text-sm tabular-nums">
-                  {stats.total.toLocaleString()}+ tools · {stats.ready.toLocaleString()} ready right now · {totalConverters} engines · Zero API keys
-                </p>
+                {/* 4-Card KPI Strip */}
+                <div class="mt-6 grid w-full max-w-2xl grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  <div class="cx-glass rounded-2xl px-3.5 py-3 text-left sm:text-center">
+                    <p class="font-display text-xl font-bold tabular-nums text-ink">
+                      {stats.total.toLocaleString()}+
+                    </p>
+                    <p class="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                      Tools
+                    </p>
+                  </div>
+                  <div class="cx-glass rounded-2xl px-3.5 py-3 text-left sm:text-center">
+                    <p class="font-display text-xl font-bold tabular-nums text-cyan-accent">
+                      {stats.ready.toLocaleString()}
+                    </p>
+                    <p class="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                      Ready now
+                    </p>
+                  </div>
+                  <div class="cx-glass rounded-2xl px-3.5 py-3 text-left sm:text-center">
+                    <p class="font-display text-xl font-bold tabular-nums text-ink">
+                      {totalConverters}
+                    </p>
+                    <p class="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                      Engines
+                    </p>
+                  </div>
+                  <div class="cx-glass rounded-2xl px-3.5 py-3 text-left sm:text-center">
+                    <p class="font-display text-xl font-bold text-ink">Zero</p>
+                    <p class="text-[11px] font-medium uppercase tracking-wider text-ink-muted">
+                      API keys
+                    </p>
+                  </div>
+                </div>
+
+                {/* Popular quick-jump format chips */}
+                <div class="mt-5 flex max-w-2xl flex-wrap items-center justify-center gap-2 text-xs text-ink-muted">
+                  <span class="font-medium">Popular:</span>
+                  {[
+                    { from: "png", to: "jpg", converter: "imagemagick", title: "PNG to JPG" },
+                    { from: "mp4", to: "gif", converter: "ffmpeg", title: "MP4 to GIF" },
+                    { from: "mp4", to: "mp3", converter: "ffmpeg", title: "MP4 to MP3" },
+                    { from: "png", to: "pdf", converter: "builtin", title: "PNG to PDF" },
+                    { from: "csv", to: "json", converter: "builtin", title: "CSV to JSON" },
+                    { from: "webp", to: "png", converter: "imagemagick", title: "WEBP to PNG" },
+                  ].map((chip) => (
+                    <button
+                      type="button"
+                      data-tool-card="true"
+                      data-from={chip.from}
+                      data-to={chip.to}
+                      data-converter={chip.converter}
+                      data-title={chip.title}
+                      class="cx-glass cursor-pointer rounded-full px-3 py-1 font-mono text-[11px] font-medium text-ink-secondary transition-colors hover:border-violet-400/60 hover:text-ink"
+                    >
+                      {chip.from.toUpperCase()}→{chip.to.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
               </div>
             </section>
 
@@ -223,10 +235,10 @@ export async function rootRoutes(fastify: FastifyInstance) {
             <section id="tools" class="mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
               <div class="flex flex-col gap-4">
                 <div class="flex flex-col justify-between gap-2 sm:flex-row sm:items-baseline">
-                  <h2 class="text-xl font-bold tracking-tight text-ink sm:text-2xl">
+                  <h2 class="font-display text-xl font-bold tracking-tight text-ink sm:text-2xl">
                     All conversion tools ({stats.total.toLocaleString()}+)
                   </h2>
-                  <p id="tool-count-label" class="text-xs text-ink-muted tabular-nums sm:text-sm">
+                  <p id="tool-count-label" class="font-mono text-xs text-ink-muted tabular-nums sm:text-sm">
                     Showing {initialTools.length} of {stats.total.toLocaleString()} tools
                   </p>
                 </div>
@@ -234,7 +246,7 @@ export async function rootRoutes(fastify: FastifyInstance) {
                 <div
                   role="tablist"
                   aria-label="Filter tools by category"
-                  class="flex items-center gap-1 overflow-x-auto rounded-lg bg-muted p-1"
+                  class="flex items-center gap-1.5 overflow-x-auto pb-1"
                 >
                   {TOOL_CATEGORIES.map((cat) => (
                     <button
@@ -244,8 +256,8 @@ export async function rootRoutes(fastify: FastifyInstance) {
                       aria-selected={cat.id === "all" ? "true" : "false"}
                       class={
                         cat.id === "all"
-                          ? "category-tab shrink-0 cursor-pointer whitespace-nowrap rounded-md bg-card px-3 py-1.5 text-xs font-semibold text-ink shadow-xs transition-colors sm:text-sm"
-                          : "category-tab shrink-0 cursor-pointer whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink sm:text-sm"
+                          ? "category-tab cx-grad shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold text-white shadow-sm shadow-violet-600/30 transition-all sm:text-sm"
+                          : "category-tab cx-glass shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium text-ink-secondary transition-all hover:border-violet-400/50 hover:text-ink sm:text-sm"
                       }
                     >
                       {cat.label}
@@ -256,10 +268,11 @@ export async function rootRoutes(fastify: FastifyInstance) {
 
               <div
                 id="tool-grid"
-                class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+                class="mt-6 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
               >
                 {initialTools.map((tool) => {
-                  const accent = getToolCategoryAccent(tool.category);
+                  const fromColor = getFormatColor(tool.from);
+                  const toColor = getFormatColor(tool.to);
                   return (
                     <button
                       type="button"
@@ -269,20 +282,43 @@ export async function rootRoutes(fastify: FastifyInstance) {
                       data-to={tool.to}
                       data-converter={tool.converter}
                       data-title={tool.title}
-                      class="group flex h-full cursor-pointer flex-col items-start rounded-xl border border-line bg-card p-5 text-left transition-colors duration-150 hover:border-brand/50 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                      class="group cx-glass flex h-full cursor-pointer flex-col items-start rounded-2xl p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-violet-400/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
                     >
-                      <div
-                        class={`flex h-10 w-10 items-center justify-center rounded-lg ${accent.bg} ${accent.text}`}
-                      >
-                        <ToolIcon category={tool.category} />
+                      <div class="flex w-full items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                          <span
+                            class="inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-white"
+                            style={`background:${fromColor}`}
+                            safe
+                          >
+                            {tool.from}
+                          </span>
+                          <span class="text-xs text-ink-muted" aria-hidden="true">→</span>
+                          <span
+                            class="inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-white"
+                            style={`background:${toColor}`}
+                            safe
+                          >
+                            {tool.to}
+                          </span>
+                        </div>
+                        <span
+                          class={
+                            tool.available
+                              ? "h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+                              : "h-2 w-2 shrink-0 rounded-full bg-ink-muted/40"
+                          }
+                          title={tool.available ? "Ready locally" : tool.converter}
+                          aria-hidden="true"
+                        />
                       </div>
-                      <h3 class="mt-4 text-base font-bold text-ink group-hover:text-brand transition-colors" safe>
+                      <h3 class="mt-3.5 font-display text-base font-bold text-ink transition-colors group-hover:text-cyan-accent" safe>
                         {tool.title}
                       </h3>
-                      <p class="mt-1 text-sm leading-relaxed text-ink-secondary" safe>
+                      <p class="mt-1 line-clamp-2 text-xs leading-relaxed text-ink-secondary" safe>
                         {tool.description}
                       </p>
-                      <span class="mt-auto pt-3 text-xs text-ink-muted" safe>
+                      <span class="mt-auto pt-3 font-mono text-[11px] text-ink-muted" safe>
                         {tool.categoryLabel} · {tool.available ? "Ready" : tool.converter}
                       </span>
                     </button>
@@ -362,10 +398,10 @@ export async function rootRoutes(fastify: FastifyInstance) {
                   {/* Dropzone */}
                   <div
                     id="dropzone"
-                    class="relative flex min-h-48 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-line-strong bg-subtle px-6 py-10 text-center transition-colors hover:border-brand/60 [&.dragover]:border-brand [&.dragover]:bg-brand-soft/60"
+                    class="relative flex min-h-52 w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed border-violet-400/50 bg-violet-500/[0.06] px-6 py-10 text-center transition-colors hover:border-cyan-400/70 [&.dragover]:border-cyan-400 [&.dragover]:bg-violet-500/15"
                   >
-                    <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                      <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                    <div class="cx-grad flex h-13 w-13 items-center justify-center rounded-2xl text-white shadow-lg shadow-violet-600/35">
+                      <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path
                           stroke-linecap="round"
                           stroke-linejoin="round"
@@ -373,12 +409,15 @@ export async function rootRoutes(fastify: FastifyInstance) {
                         />
                       </svg>
                     </div>
-                    <p class="mt-4 text-sm font-semibold text-ink sm:text-base">
-                      Choose files or drag and drop here
+                    <p class="mt-4 font-display text-base font-bold text-ink sm:text-lg">
+                      Drop files here or click to browse
                     </p>
                     <p class="mt-1 text-xs text-ink-muted">
-                      Images, video, audio, PDF, Markdown, TXT, CSV, and JSON — no API keys needed
+                      Images, video, audio, PDF, docs, CSV &amp; JSON · automatic chunked upload for large files
                     </p>
+                    <span class="mt-4 inline-flex items-center rounded-xl bg-white px-4 py-2 text-xs font-bold text-[#14142e] shadow-sm">
+                      Select files
+                    </span>
                     <input
                       type="file"
                       name="file"
@@ -464,24 +503,30 @@ export async function rootRoutes(fastify: FastifyInstance) {
 
             {/* Simple 3-Step Strip */}
             <section class="mx-auto w-full max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
-              <div class="grid grid-cols-1 gap-8 md:grid-cols-3">
-                <div>
-                  <p class="font-mono text-xs font-medium text-brand tabular-nums">01</p>
-                  <h3 class="mt-2 text-base font-bold text-ink">Drop your files</h3>
+              <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
+                <div class="cx-glass rounded-2xl p-5">
+                  <span class="cx-grad inline-grid h-9 w-9 place-items-center rounded-xl font-display text-sm font-bold text-white shadow-md shadow-violet-600/30">
+                    01
+                  </span>
+                  <h3 class="mt-3 font-display text-base font-bold text-ink">Drop your files</h3>
                   <p class="mt-1.5 text-sm leading-relaxed text-ink-secondary">
                     Upload one or multiple files directly from desktop, tablet, or mobile.
                   </p>
                 </div>
-                <div>
-                  <p class="font-mono text-xs font-medium text-brand tabular-nums">02</p>
-                  <h3 class="mt-2 text-base font-bold text-ink">Select target format</h3>
+                <div class="cx-glass rounded-2xl p-5">
+                  <span class="cx-grad inline-grid h-9 w-9 place-items-center rounded-xl font-display text-sm font-bold text-white shadow-md shadow-violet-600/30">
+                    02
+                  </span>
+                  <h3 class="mt-3 font-display text-base font-bold text-ink">Select target format</h3>
                   <p class="mt-1.5 text-sm leading-relaxed text-ink-secondary">
                     Pick any of the {stats.total.toLocaleString()}+ conversion tools or search by extension.
                   </p>
                 </div>
-                <div>
-                  <p class="font-mono text-xs font-medium text-brand tabular-nums">03</p>
-                  <h3 class="mt-2 text-base font-bold text-ink">Download instantly</h3>
+                <div class="cx-glass rounded-2xl p-5">
+                  <span class="cx-grad inline-grid h-9 w-9 place-items-center rounded-xl font-display text-sm font-bold text-white shadow-md shadow-violet-600/30">
+                    03
+                  </span>
+                  <h3 class="mt-3 font-display text-base font-bold text-ink">Download instantly</h3>
                   <p class="mt-1.5 text-sm leading-relaxed text-ink-secondary">
                     Preview results right away, grab individual files, or save everything as a TAR archive.
                   </p>

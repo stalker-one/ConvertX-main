@@ -17,10 +17,10 @@ export const BaseHtml = ({
       <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
       <meta name="webroot" content={webroot} />
       <meta name="description" content={description} />
-      <meta name="theme-color" content="#2563eb" />
+      <meta name="theme-color" content="#060714" />
       <meta name="mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-capable" content="yes" />
-      <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+      <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       <meta name="apple-mobile-web-app-title" content="ConvertX" />
       <meta property="og:title" content={title} />
       <meta property="og:description" content={description} />
@@ -32,7 +32,7 @@ export const BaseHtml = ({
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
       <link
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
         rel="stylesheet"
       />
       <link rel="stylesheet" href={`${webroot}/generated.css`} />
@@ -42,7 +42,7 @@ export const BaseHtml = ({
       <link rel="apple-touch-icon" sizes="180x180" href={`${webroot}/apple-touch-icon.png`} />
       <link rel="manifest" href={`${webroot}/site.webmanifest`} />
       <script>
-        {`(function(){try{var t=localStorage.getItem('cx-theme');if(t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme:dark)').matches)){document.documentElement.classList.add('dark');}}catch(e){}})();`}
+        {`(function(){try{var t=localStorage.getItem('cx-theme');if(t!=='light'){document.documentElement.classList.add('dark');}}catch(e){document.documentElement.classList.add('dark');}})();`}
       </script>
     </head>
     <body class="flex min-h-screen w-full flex-col bg-canvas text-ink">
@@ -50,12 +50,19 @@ export const BaseHtml = ({
       <footer class="mt-auto w-full border-t border-line bg-subtle">
         <div class="mx-auto flex w-full max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-ink-muted sm:flex-row sm:px-6">
           <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 sm:justify-start">
-            <span class="font-display font-bold text-ink">ConvertX</span>
+            <span class="inline-flex items-center gap-2 font-display font-bold text-ink">
+              <span class="cx-grad inline-grid h-6 w-6 place-items-center rounded-lg text-white">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.6" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+                </svg>
+              </span>
+              <span>Convert<span class="cx-grad-text">X</span></span>
+            </span>
             <span aria-hidden="true">·</span>
             <button
               type="button"
               data-open-update-modal="true"
-              class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-ink-secondary transition-colors hover:text-ink"
+              class="inline-flex cursor-pointer items-center gap-1.5 font-mono text-xs font-medium text-ink-secondary transition-colors hover:text-cyan-accent"
               aria-label="Open application details and check for updates"
             >
               <span safe>v{version || "1.0.0"}</span>
@@ -226,28 +233,11 @@ export const BaseHtml = ({
           {/* Modal Header */}
           <div class="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
             <div class="flex items-center gap-3">
-              <svg
-                class="h-10 w-10 shrink-0"
-                viewBox="0 0 512 512"
-                fill="none"
-                aria-hidden="true"
-              >
-                <rect width="512" height="512" rx="112" fill="#2563EB" />
-                <path
-                  d="M160 200H332M332 200L278 146M332 200L278 254"
-                  stroke="#FFFFFF"
-                  stroke-width="44"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-                <path
-                  d="M352 312H180M180 312L234 258M180 312L234 366"
-                  stroke="#FFFFFF"
-                  stroke-width="44"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
+              <span class="cx-grad grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-md shadow-violet-600/30">
+                <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+                </svg>
+              </span>
               <div>
                 <div class="flex flex-wrap items-center gap-2">
                   <h2 id="app-update-title" class="font-display text-lg font-bold text-ink">

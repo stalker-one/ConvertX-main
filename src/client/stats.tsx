@@ -72,9 +72,9 @@ const RANGE_OPTIONS: { id: RangeOption; label: string }[] = [
 ];
 
 const COLORS = {
-  succeeded: "#10b981",
+  succeeded: "#22d3ee",
   failed: "#f43f5e",
-  pending: "#f59e0b",
+  pending: "#8b5cf6",
 };
 
 function getWebroot(): string {
@@ -177,14 +177,14 @@ function StatsDashboard() {
     }
   }, [range, webroot]);
 
-  const axisColor = isDark ? "#94a3b8" : "#64748b";
-  const gridColor = isDark ? "#1e293b" : "#e2e8f0";
+  const axisColor = isDark ? "#8b8fc0" : "#676a8c";
+  const gridColor = isDark ? "rgba(255,255,255,0.08)" : "rgba(15,23,42,0.08)";
   const tooltipStyle = {
-    backgroundColor: isDark ? "#0f172a" : "#ffffff",
-    borderColor: isDark ? "#334155" : "#e2e8f0",
-    borderRadius: "10px",
+    backgroundColor: isDark ? "#101128" : "#ffffff",
+    borderColor: isDark ? "rgba(255,255,255,0.14)" : "rgba(15,23,42,0.12)",
+    borderRadius: "12px",
     fontSize: "12px",
-    color: isDark ? "#f8fafc" : "#0f172a",
+    color: isDark ? "#f4f5ff" : "#0f1028",
   };
 
   const pieData = useMemo(() => {
@@ -229,7 +229,7 @@ function StatsDashboard() {
                   onClick={() => setRange(option.id)}
                   className={
                     active
-                      ? "cursor-pointer rounded-md bg-brand px-3 py-1.5 text-xs font-semibold text-white transition-colors"
+                      ? "cx-grad cursor-pointer rounded-md px-3 py-1.5 text-xs font-bold text-white shadow-sm shadow-violet-600/30 transition-all"
                       : "cursor-pointer rounded-md px-3 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink"
                   }
                 >

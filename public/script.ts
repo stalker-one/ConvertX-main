@@ -1,6 +1,7 @@
 // Clientside application logic for TinyWow-style 1,000+ tool hub and live converter workbench.
 
 import { findPresetTarget } from "../src/helpers/findPresetTarget";
+import { getFormatColor } from "../src/helpers/formatColors";
 
 interface CatalogTool {
   id: string;
@@ -42,6 +43,7 @@ const workbenchSubtitle = document.getElementById("workbench-subtitle");
 const resetPresetBtn = document.getElementById("reset-preset-btn");
 
 const toolSearch = document.getElementById("tool-search") as HTMLInputElement | null;
+const heroSearchBtn = document.getElementById("hero-search-btn");
 const categoryTabs = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-category-tab]"));
 const toolGrid = document.getElementById("tool-grid");
 const toolEmptyState = document.getElementById("tool-empty-state");
@@ -78,31 +80,6 @@ const hideUploadError = (): void => {
 
 uploadFeedbackClose?.addEventListener("click", hideUploadError);
 
-// ── Icon & accent lookup for dynamic cards ─────────────────────────────────────
-const CATEGORY_ACCENT: Record<string, string> = {
-  image: "bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400",
-  video: "bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400",
-  audio: "bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400",
-  pdf: "bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400",
-  document: "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400",
-  data: "bg-teal-50 text-teal-600 dark:bg-teal-950/60 dark:text-teal-400",
-  vector: "bg-cyan-50 text-cyan-600 dark:bg-cyan-950/60 dark:text-cyan-400",
-  ebook: "bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400",
-  "3d": "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-};
-
-const CATEGORY_ICON_PATH: Record<string, string> = {
-  image: "M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25z",
-  video: "M15.75 10.5l4.72-4.72a.75.75 0 011.28.53v11.38a.75.75 0 01-1.28.53l-4.72-4.72M4.5 18.75h9a2.25 2.25 0 002.25-2.25v-9a2.25 2.25 0 00-2.25-2.25h-9A2.25 2.25 0 002.25 7.5v9a2.25 2.25 0 002.25 2.25z",
-  audio: "M9 9l10.5-3m0 6.553v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 11-.99-3.467l2.31-.66a2.25 2.25 0 001.632-2.163zm0 0V2.25L9 5.25v10.303m0 0v3.75a2.25 2.25 0 01-1.632 2.163l-1.32.377a1.803 1.803 0 01-.99-3.467l2.31-.66A2.25 2.25 0 009 15.553z",
-  pdf: "M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z",
-  data: "M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 01-1.125-1.125M3.375 19.5h7.5c.621 0 1.125-.504 1.125-1.125m-9.75 0V5.625m0 12.75v-1.5c0-.621.504-1.125 1.125-1.125m18.375 2.625V5.625m0 12.75c0 .621-.504 1.125-1.125 1.125m1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125m0 3.75h-7.5A1.125 1.125 0 0112 18.375m9.75-12.75c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125",
-  vector: "M9.53 16.122a3 3 0 00-5.78 1.128 2.25 2.25 0 01-2.4 2.245 4.5 4.5 0 008.4-2.245c0-.399-.078-.78-.22-1.128zm0 0a15.998 15.998 0 003.388-1.62m-5.043-.025a15.994 15.994 0 011.622-3.395m3.42 3.42a15.995 15.995 0 004.764-4.648l3.876-5.814a1.151 1.151 0 00-1.597-1.597L14.146 6.32a15.996 15.996 0 00-4.649 4.763",
-  ebook: "M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3 .512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6 2.292m0-14.25v14.25",
-  "3d": "M21 7.5l-9-5.25L3 7.5m18 0l-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9",
-  document: "M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z",
-};
-
 const selectToolIntoWorkbench = (from: string, to: string, converter: string, title: string) => {
   defaultTo = to;
   defaultConverter = converter;
@@ -132,35 +109,66 @@ const createToolCardElement = (tool: CatalogTool): HTMLButtonElement => {
   btn.dataset.converter = tool.converter;
   btn.dataset.title = tool.title;
   btn.className =
-    "group flex h-full cursor-pointer flex-col items-start rounded-xl border border-line bg-card p-5 text-left transition-colors duration-150 hover:border-brand/50 hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand";
+    "group cx-glass flex h-full cursor-pointer flex-col items-start rounded-2xl p-4 text-left transition-all duration-150 hover:-translate-y-0.5 hover:border-violet-400/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400";
 
-  const iconBox = document.createElement("div");
-  const accent = CATEGORY_ACCENT[tool.category] ?? CATEGORY_ACCENT.document!;
-  iconBox.className = `flex h-10 w-10 items-center justify-center rounded-lg ${accent}`;
-  const pathD = CATEGORY_ICON_PATH[tool.category] ?? CATEGORY_ICON_PATH.document!;
-  iconBox.innerHTML = `<svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="${pathD}"/></svg>`;
+  const topRow = document.createElement("div");
+  topRow.className = "flex w-full items-center justify-between gap-2";
+
+  const badgePair = document.createElement("div");
+  badgePair.className = "flex items-center gap-1.5";
+
+  const fromChip = document.createElement("span");
+  fromChip.className =
+    "inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-white";
+  fromChip.style.background = getFormatColor(tool.from);
+  fromChip.textContent = tool.from;
+
+  const arrow = document.createElement("span");
+  arrow.className = "text-xs text-ink-muted";
+  arrow.setAttribute("aria-hidden", "true");
+  arrow.textContent = "→";
+
+  const toChip = document.createElement("span");
+  toChip.className =
+    "inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-white";
+  toChip.style.background = getFormatColor(tool.to);
+  toChip.textContent = tool.to;
+
+  badgePair.appendChild(fromChip);
+  badgePair.appendChild(arrow);
+  badgePair.appendChild(toChip);
+
+  const dot = document.createElement("span");
+  dot.className = tool.available
+    ? "h-2 w-2 shrink-0 rounded-full bg-emerald-400"
+    : "h-2 w-2 shrink-0 rounded-full bg-ink-muted/40";
+  dot.setAttribute("aria-hidden", "true");
+
+  topRow.appendChild(badgePair);
+  topRow.appendChild(dot);
 
   const h3 = document.createElement("h3");
-  h3.className = "mt-4 text-base font-bold text-ink group-hover:text-brand transition-colors";
+  h3.className =
+    "mt-3.5 font-display text-base font-bold text-ink transition-colors group-hover:text-cyan-accent";
   h3.textContent = tool.title;
 
   const p = document.createElement("p");
-  p.className = "mt-1 text-sm leading-relaxed text-ink-secondary";
+  p.className = "mt-1 line-clamp-2 text-xs leading-relaxed text-ink-secondary";
   p.textContent = tool.description;
 
   const meta = document.createElement("span");
-  meta.className = "mt-auto pt-3 text-xs text-ink-muted";
+  meta.className = "mt-auto pt-3 font-mono text-[11px] text-ink-muted";
   meta.textContent = `${tool.categoryLabel} · ${tool.available ? "Ready" : tool.converter}`;
 
-  btn.appendChild(iconBox);
+  btn.appendChild(topRow);
   btn.appendChild(h3);
   btn.appendChild(p);
   btn.appendChild(meta);
   return btn;
 };
 
-// Event delegation handles both SSR cards and dynamically loaded cards
-toolGrid?.addEventListener("click", (e) => {
+// Event delegation handles both SSR cards, hero popular chips, and dynamically loaded cards
+document.addEventListener("click", (e) => {
   const card = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-tool-card]");
   if (!card) return;
   selectToolIntoWorkbench(
@@ -176,8 +184,8 @@ const updateTabStyles = () => {
     const isActive = tab.dataset.categoryTab === activeCategory;
     tab.setAttribute("aria-selected", String(isActive));
     tab.className = isActive
-      ? "category-tab shrink-0 cursor-pointer whitespace-nowrap rounded-md bg-card px-3 py-1.5 text-xs font-semibold text-ink shadow-xs transition-colors sm:text-sm"
-      : "category-tab shrink-0 cursor-pointer whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:text-ink sm:text-sm";
+      ? "category-tab cx-grad shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-bold text-white shadow-sm shadow-violet-600/30 transition-all sm:text-sm"
+      : "category-tab cx-glass shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3.5 py-1.5 text-xs font-medium text-ink-secondary transition-all hover:border-violet-400/50 hover:text-ink sm:text-sm";
   }
 };
 
@@ -242,6 +250,11 @@ for (const tab of categoryTabs) {
 
 toolSearch?.addEventListener("input", () => {
   applyToolFilters();
+});
+
+heroSearchBtn?.addEventListener("click", () => {
+  applyToolFilters();
+  document.getElementById("tools")?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
 loadMoreBtn?.addEventListener("click", () => {
@@ -351,7 +364,7 @@ function createFileRow(file: File): HTMLTableRowElement {
   progress.setAttribute("max", "100");
   progress.value = 0;
   progress.className =
-    "inline-block h-1.5 w-24 appearance-none overflow-hidden rounded-full bg-muted accent-brand";
+    "cx-progress inline-block h-1.5 w-24 appearance-none overflow-hidden rounded-full bg-muted";
   const pct = document.createElement("span");
   pct.className = "upload-pct text-xs text-ink-muted tabular-nums";
   pct.textContent = "0%";

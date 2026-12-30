@@ -15,6 +15,7 @@ import {
   TIMEZONE,
   WEBROOT,
 } from "../helpers/env";
+import { getFormatColor } from "../helpers/formatColors";
 import { DeleteIcon } from "../icons/delete";
 import { DownloadIcon } from "../icons/download";
 import { EyeIcon } from "../icons/eye";
@@ -284,9 +285,13 @@ export async function historyRoutes(fastify: FastifyInstance) {
                               </td>
                               <td class="px-4 py-3.5 text-xs text-ink-secondary">
                                 {formats.length > 0 ? (
-                                  <div class="flex flex-wrap gap-1">
+                                  <div class="flex flex-wrap gap-1.5">
                                     {formats.map((fmt) => (
-                                      <span safe class="rounded-md border border-line bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-ink">
+                                      <span
+                                        safe
+                                        class="inline-flex items-center rounded-md px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-white"
+                                        style={`background:${getFormatColor(fmt)}`}
+                                      >
                                         {fmt}
                                       </span>
                                     ))}

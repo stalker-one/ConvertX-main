@@ -16,36 +16,36 @@ export const Header = ({
   const brandLabel = branding.length < 26 ? branding : branding.slice(0, 26);
 
   return (
-    <header class="sticky top-0 z-40 w-full border-b border-line bg-canvas/95 backdrop-blur-sm">
-      <div class="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-8 px-4 sm:px-6">
-        {/* Zone 1: Single-line brand mark */}
+    <header class="sticky top-0 z-40 w-full border-b border-line bg-canvas/85 backdrop-blur-xl">
+      <div class="mx-auto flex h-16 w-full max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
+        {/* Zone 1: Single-line gradient brand mark */}
         <a
           href={`${webroot}/`}
-          class="flex shrink-0 items-center gap-2.5 whitespace-nowrap font-display text-lg font-extrabold tracking-tight text-ink"
+          class="flex shrink-0 items-center gap-2.5 whitespace-nowrap font-display text-lg font-bold tracking-tight text-ink"
         >
-          <svg
-            class="h-7 w-7 shrink-0"
-            viewBox="0 0 512 512"
-            fill="none"
-            aria-hidden="true"
-          >
-            <rect width="512" height="512" rx="112" fill="#2563EB" />
-            <path
-              d="M160 200H332M332 200L278 146M332 200L278 254"
-              stroke="#FFFFFF"
-              stroke-width="44"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M352 312H180M180 312L234 258M180 312L234 366"
-              stroke="#FFFFFF"
-              stroke-width="44"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-          <span safe>{brandLabel}</span>
+          <span class="cx-grad grid h-8 w-8 shrink-0 place-items-center rounded-[10px] text-white shadow-md shadow-violet-600/30">
+            <svg
+              class="h-4.5 w-4.5"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+              stroke-width="2.5"
+              aria-hidden="true"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5"
+              />
+            </svg>
+          </span>
+          {brandLabel === "ConvertX" ? (
+            <span>
+              Convert<span class="cx-grad-text">X</span>
+            </span>
+          ) : (
+            <span safe>{brandLabel}</span>
+          )}
         </a>
 
         {/* Zone 2: Clean single-line navigation links */}
@@ -55,7 +55,7 @@ export const Header = ({
         >
           <a
             href={`${webroot}/?category=image#tools`}
-            class="shrink-0 whitespace-nowrap transition-colors hover:text-ink"
+            class="shrink-0 whitespace-nowrap transition-colors hover:text-cyan-accent"
           >
             Images
           </a>
