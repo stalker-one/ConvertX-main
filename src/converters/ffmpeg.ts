@@ -4,6 +4,8 @@ import {
   type ExecFileOptions,
 } from "node:child_process";
 
+import { resolveFfmpegBin } from "../helpers/binaries";
+
 // ffmpeg streams continuous progress to stderr, so a long conversion overflows
 // execFile's 1 MB default maxBuffer and fails with "stderr maxBuffer length
 // exceeded" (issue #565). Raise it well above that. The options object must be
@@ -934,7 +936,18 @@ export async function convert(
       "48000",
     );
   } else if (convertTo === "3gp" && videoInputs.includes(fileType)) {
-    extraArgs.push("-c:v", "mpeg4", "-c:a", "aac", "-ar", "44100", "-ac", "1");
+    extraArgs.push(
+      "-vf",
+      "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+      "-c:v",
+      "mpeg4",
+      "-c:a",
+      "aac",
+      "-ar",
+      "44100",
+      "-ac",
+      "1",
+    );
   } else if (convertTo === "3gp" && audioInputs.includes(fileType)) {
     extraArgs.push("-vn", "-c:a", "aac", "-ar", "44100", "-ac", "1");
   } else if ((convertTo === "mpeg" || convertTo === "mpg") && videoInputs.includes(fileType)) {
@@ -982,15 +995,21 @@ export async function convert(
     return lines[lines.length - 1] || fallback;
   };
 
+  const ffmpegBin = resolveFfmpegBin() ?? "ffmpeg";
+
   const runFfmpeg = (args: string[]): Promise<string> =>
     new Promise((resolve, reject) => {
       execFile(
-        "ffmpeg",
+        ffmpegBin,
         args,
         { maxBuffer: FFMPEG_MAX_BUFFER },
         (error, stdout, stderr) => {
           if (error) {
             if (stderr) console.error(`ffmpeg stderr: ${stderr}`);
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+              reject(new Error("FFmpeg binary is unavailable on this server."));
+              return;
+            }
             const detail = extractFfmpegError(stderr || "", error.message);
             reject(new Error(detail));
             return;
@@ -1009,6 +1028,7 @@ export async function convert(
       );
     });
 
+  const isVideoTo3gp = convertTo === "3gp" && videoInputs.includes(fileType);
   const primaryArgs = ["-y", ...ffmpegArgs, "-i", filePath, ...ffmpegOutputArgs, ...extraArgs, targetPath];
   try {
     return await runFfmpeg(primaryArgs);
@@ -1025,6 +1045,29 @@ export async function convert(
         "fps=10,scale='min(480,iw)':-2",
         "-loop",
         "0",
+        targetPath,
+      ];
+      return await runFfmpeg(fallbackArgs);
+    }
+    if (isVideoTo3gp) {
+      // Fallback to standard CIF 3GP profile when source dimensions/audio rate fail
+      const fallbackArgs = [
+        "-y",
+        ...ffmpegArgs,
+        "-i",
+        filePath,
+        "-vf",
+        "scale=352:288",
+        "-c:v",
+        "mpeg4",
+        "-c:a",
+        "aac",
+        "-ar",
+        "22050",
+        "-ac",
+        "1",
+        "-b:a",
+        "64k",
         targetPath,
       ];
       return await runFfmpeg(fallbackArgs);

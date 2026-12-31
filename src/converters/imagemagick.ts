@@ -1,5 +1,6 @@
 import { execFile as execFileOriginal } from "node:child_process";
 
+import { canSharpConvertOutput, convertImageWithSharp } from "../helpers/binaries";
 import { ExecFileFn } from "./types";
 
 // declare possible conversions
@@ -485,6 +486,12 @@ export function convert(
         if (error) {
           if (allowFallback && (error as NodeJS.ErrnoException).code === "ENOENT") {
             runWith("convert", false);
+            return;
+          }
+          if ((error as NodeJS.ErrnoException).code === "ENOENT" && canSharpConvertOutput(convertTo)) {
+            convertImageWithSharp(filePath, targetPath, convertTo)
+              .then(() => resolve("Done"))
+              .catch(reject);
             return;
           }
           reject(error);

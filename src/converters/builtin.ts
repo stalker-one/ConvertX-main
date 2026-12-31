@@ -7,6 +7,8 @@ import { promisify } from "node:util";
 
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
+import { convertImageToPngBufferWithSharp } from "../helpers/binaries";
+
 const execFileAsync = promisify(execFile);
 
 export const properties = {
@@ -228,7 +230,14 @@ async function convertImageToPngBuffer(filePath: string): Promise<Uint8Array> {
       await execFileAsync("magick", [filePath, "-auto-orient", tempPng]);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-        await execFileAsync("convert", [filePath, "-auto-orient", tempPng]);
+        try {
+          await execFileAsync("convert", [filePath, "-auto-orient", tempPng]);
+        } catch (convertErr) {
+          if ((convertErr as NodeJS.ErrnoException).code === "ENOENT") {
+            return await convertImageToPngBufferWithSharp(filePath);
+          }
+          throw convertErr;
+        }
       } else {
         throw err;
       }

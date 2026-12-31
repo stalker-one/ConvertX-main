@@ -748,9 +748,12 @@
 
           <!-- Output Results -->
           <div id="results-wrap" class="hidden" style="display:flex;flex-direction:column;gap:10px">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
               <span class="field-label" style="margin:0">Converted outputs</span>
-              <button type="button" class="icon-btn" id="clear-results-btn">Clear</button>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <button type="button" class="btn-primary hidden" id="download-all-zip-btn" style="padding:7px 14px;font-size:12px">Download All (.zip)</button>
+                <button type="button" class="icon-btn" id="clear-results-btn">Clear</button>
+              </div>
             </div>
             <div class="table-wrap glass" style="border-radius:14px">
               <table style="min-width:380px">
@@ -1631,11 +1634,121 @@
           if (e.dataTransfer?.files) addFiles(e.dataTransfer.files);
         });
 
+        // Zero-dependency ZIP archive builder (Store + CRC-32 + UTF-8 filenames)
+        const ZIP_CRC32_TABLE = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let j = 0; j < 8; j++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+          ZIP_CRC32_TABLE[i] = c >>> 0;
+        }
+        const zipCrc32 = (bytes) => {
+          let crc = 0xffffffff;
+          for (let i = 0; i < bytes.length; i++) {
+            crc = (ZIP_CRC32_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8)) >>> 0;
+          }
+          return (crc ^ 0xffffffff) >>> 0;
+        };
+        const zipDosDateTime = (date) => {
+          const year = Math.max(1980, Math.min(2107, date.getFullYear()));
+          const dosTime = ((date.getHours() & 0x1f) << 11) | ((date.getMinutes() & 0x3f) << 5) | (Math.floor(date.getSeconds() / 2) & 0x1f);
+          const dosDate = (((year - 1980) & 0x7f) << 9) | (((date.getMonth() + 1) & 0x0f) << 5) | (date.getDate() & 0x1f);
+          return { dosTime, dosDate };
+        };
+        const uniqueZipEntryName = (raw, used) => {
+          const safe = sanitizeName(raw);
+          if (!used.has(safe.toLowerCase())) { used.add(safe.toLowerCase()); return safe; }
+          const dot = safe.lastIndexOf(".");
+          const stem = dot > 0 ? safe.slice(0, dot) : safe;
+          const ext = dot > 0 ? safe.slice(dot) : "";
+          let n = 2;
+          while (used.has(`${stem} (${n})${ext}`.toLowerCase())) n += 1;
+          const uniq = `${stem} (${n})${ext}`;
+          used.add(uniq.toLowerCase());
+          return uniq;
+        };
+        const buildZipBlob = async (items) => {
+          const enc = new TextEncoder();
+          const used = new Set();
+          const locals = [];
+          const centrals = [];
+          const now = zipDosDateTime(new Date());
+          let offset = 0;
+          let centralSize = 0;
+
+          for (const item of items) {
+            const nameBytes = enc.encode(uniqueZipEntryName(item.fileName, used));
+            const data = await blobToBytes(item.blob);
+            const crc = zipCrc32(data);
+
+            const lh = new Uint8Array(30 + nameBytes.length);
+            const lv = new DataView(lh.buffer);
+            lv.setUint32(0, 0x04034b50, true);
+            lv.setUint16(4, 20, true);
+            lv.setUint16(6, 0x0800, true);
+            lv.setUint16(8, 0, true);
+            lv.setUint16(10, now.dosTime, true);
+            lv.setUint16(12, now.dosDate, true);
+            lv.setUint32(14, crc, true);
+            lv.setUint32(18, data.length, true);
+            lv.setUint32(22, data.length, true);
+            lv.setUint16(26, nameBytes.length, true);
+            lv.setUint16(28, 0, true);
+            lh.set(nameBytes, 30);
+            locals.push(lh, data);
+
+            const ch = new Uint8Array(46 + nameBytes.length);
+            const cv = new DataView(ch.buffer);
+            cv.setUint32(0, 0x02014b50, true);
+            cv.setUint16(4, 20, true);
+            cv.setUint16(6, 20, true);
+            cv.setUint16(8, 0x0800, true);
+            cv.setUint16(10, 0, true);
+            cv.setUint16(12, now.dosTime, true);
+            cv.setUint16(14, now.dosDate, true);
+            cv.setUint32(16, crc, true);
+            cv.setUint32(20, data.length, true);
+            cv.setUint32(24, data.length, true);
+            cv.setUint16(28, nameBytes.length, true);
+            cv.setUint16(30, 0, true);
+            cv.setUint16(32, 0, true);
+            cv.setUint16(34, 0, true);
+            cv.setUint16(36, 0, true);
+            cv.setUint32(38, 0, true);
+            cv.setUint32(42, offset, true);
+            ch.set(nameBytes, 46);
+            centrals.push(ch);
+
+            offset += lh.length + data.length;
+            centralSize += ch.length;
+          }
+
+          const eocd = new Uint8Array(22);
+          const ev = new DataView(eocd.buffer);
+          ev.setUint32(0, 0x06054b50, true);
+          ev.setUint16(4, 0, true);
+          ev.setUint16(6, 0, true);
+          ev.setUint16(8, items.length, true);
+          ev.setUint16(10, items.length, true);
+          ev.setUint32(12, centralSize, true);
+          ev.setUint32(16, offset, true);
+          ev.setUint16(20, 0, true);
+
+          return new Blob([...locals, ...centrals, eocd], { type: "application/zip" });
+        };
+
         // Run conversion batch
         const renderResults = () => {
           const wrap = document.getElementById("results-wrap");
           const body = document.getElementById("results-body");
+          const dlAllBtn = document.getElementById("download-all-zip-btn");
+          const readyItems = convertedItems.filter((item) => item.ok && item.blob);
           wrap.classList.toggle("hidden", convertedItems.length === 0);
+          if (dlAllBtn) {
+            dlAllBtn.classList.toggle("hidden", readyItems.length === 0);
+            dlAllBtn.textContent = readyItems.length > 1
+              ? `Download All (${readyItems.length}) .zip`
+              : "Download All (.zip)";
+          }
           body.innerHTML = "";
           convertedItems.forEach((item) => {
             const tr = document.createElement("tr");
@@ -1665,6 +1778,29 @@
             body.appendChild(tr);
           });
         };
+        document.getElementById("download-all-zip-btn").addEventListener("click", async () => {
+          const readyItems = convertedItems.filter((item) => item.ok && item.blob);
+          if (readyItems.length === 0) return;
+          const btn = document.getElementById("download-all-zip-btn");
+          const prevLabel = btn.textContent;
+          btn.disabled = true;
+          btn.textContent = "Creating ZIP…";
+          try {
+            const totalSize = readyItems.reduce((sum, item) => sum + (item.blob?.size || 0), 0);
+            if (android && totalSize > 48 * 1024 * 1024) {
+              showBanner("convert-banner", "Combined ZIP exceeds the 50 MB Android save limit. Save files individually.", true);
+              return;
+            }
+            const zipBlob = await buildZipBlob(readyItems);
+            const zipName = `convertx-outputs-${new Date().toISOString().slice(0, 10)}.zip`;
+            await saveBlob(zipBlob, zipName, "application/zip");
+          } catch (err) {
+            showBanner("convert-banner", err instanceof Error ? err.message : "Could not create ZIP archive.", true);
+          } finally {
+            btn.disabled = false;
+            btn.textContent = prevLabel;
+          }
+        });
         document.getElementById("clear-results-btn").addEventListener("click", () => { convertedItems = []; renderResults(); });
 
         document.getElementById("convert-btn").addEventListener("click", async () => {

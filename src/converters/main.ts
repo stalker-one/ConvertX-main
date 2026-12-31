@@ -263,8 +263,44 @@ const VIDEO_ROUTE_EXTS = new Set([
   "vob",
 ]);
 
+const IMAGE_FALLBACK_ENGINES = new Set(["graphicsmagick", "vips", "resvg", "libheif", "libjxl"]);
+
+const FRIENDLY_ENGINE_NAMES: Record<string, string> = {
+  soffice: "LibreOffice",
+  libreoffice: "LibreOffice",
+  pandoc: "Pandoc",
+  inkscape: "Inkscape",
+  pdftops: "Poppler (pdftops)",
+  "ebook-convert": "Calibre",
+  assimp: "Assimp",
+  dasel: "Dasel",
+  ddjvu: "DjVuLibre",
+  vips: "libvips",
+  "heif-convert": "libheif",
+  cjxl: "libjxl",
+  djxl: "libjxl",
+  resvg: "resvg",
+  potrace: "Potrace",
+  vtracer: "vtracer",
+  dvisvgm: "dvisvgm",
+  xelatex: "XeLaTeX",
+  msgconvert: "msgconvert",
+  markitdown: "MarkItDown",
+  x2t: "OnlyOffice",
+  oxidocs: "OxiDocs",
+  gm: "GraphicsMagick",
+  ffmpeg: "FFmpeg",
+  magick: "ImageMagick",
+  convert: "ImageMagick",
+};
+
 function formatFailureReason(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error ?? "");
+  const spawnMatch = raw.match(/spawn\s+([^\s]+)\s+ENOENT/i);
+  if (spawnMatch && spawnMatch[1]) {
+    const label = FRIENDLY_ENGINE_NAMES[spawnMatch[1]] ?? spawnMatch[1];
+    return `Requires ${label} (not installed on this server). Use Ready Now tools or Desktop app.`;
+  }
   const cleaned = raw
     .replace(/\/[^\s"']+/g, "")
     .replace(/\s+/g, " ")
@@ -342,6 +378,34 @@ async function mainConverter(
 
     return "Done";
   } catch (error) {
+    const isEnoent =
+      (error as NodeJS.ErrnoException)?.code === "ENOENT" ||
+      /ENOENT/i.test(error instanceof Error ? error.message : String(error ?? ""));
+
+    // Automatically fall back to ImageMagick/Sharp or builtin PDF when optional image tools are absent
+    if (isEnoent && converterName && IMAGE_FALLBACK_ENGINES.has(converterName)) {
+      const fallbackName = convertTo === "pdf" ? "builtin" : "imagemagick";
+      const fallbackFunc = properties[fallbackName]?.converter;
+      if (fallbackFunc) {
+        try {
+          const fallbackResult = await fallbackFunc(
+            inputFilePath,
+            fileType,
+            convertTo,
+            targetPath,
+            options,
+          );
+          console.log(
+            `Converted ${inputFilePath} via fallback ${fallbackName} (missing ${converterName}).`,
+          );
+          return typeof fallbackResult === "string" ? fallbackResult : "Done";
+        } catch (fallbackErr) {
+          console.error(`Fallback ${fallbackName} also failed:`, fallbackErr);
+          return formatFailureReason(fallbackErr);
+        }
+      }
+    }
+
     console.error(
       `Failed to convert ${inputFilePath} from ${fileType} to ${convertTo} using ${converterName}.`,
       error,

@@ -64,16 +64,16 @@ function ResultsArticle({
             <DownloadIcon />
             <span>TAR</span>
           </a>
-          <button
-            type="button"
-            class="btn-primary"
-            data-action="download-all"
+          <a
             style={pendingStyle}
+            href={`${WEBROOT}/archive-zip/${job.id}`}
+            download={`converted_files_${job.id}.zip`}
+            class="btn-primary"
             {...pendingAttrs}
           >
             <DownloadIcon />
-            <span>Download all</span>
-          </button>
+            <span>Download All (.zip)</span>
+          </a>
         </div>
       </div>
 

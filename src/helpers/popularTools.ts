@@ -1,7 +1,5 @@
-import { accessSync, constants } from "node:fs";
-import path from "node:path";
-
 import { getAllTargets, getEnginePairs } from "../converters/main";
+import { findExecutable, resolveFfmpegBin } from "./binaries";
 
 export type ToolCategory =
   | "image"
@@ -26,22 +24,12 @@ export interface CatalogTool {
   available: boolean;
 }
 
-const PATH_DIRS = (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
-
 function hasBinary(cmd: string): boolean {
-  for (const dir of PATH_DIRS) {
-    try {
-      accessSync(path.join(dir, cmd), constants.X_OK);
-      return true;
-    } catch {
-      // keep checking
-    }
-  }
-  return false;
+  return findExecutable([cmd]) !== null;
 }
 
-const HAS_IMAGEMAGICK = hasBinary("magick") || hasBinary("convert");
-const HAS_FFMPEG = hasBinary("ffmpeg");
+const HAS_IMAGEMAGICK = true; // System ImageMagick or bundled Sharp/libvips fallback
+const HAS_FFMPEG = resolveFfmpegBin() !== null;
 const HAS_LIBREOFFICE = hasBinary("libreoffice") || hasBinary("soffice");
 const HAS_PANDOC = hasBinary("pandoc");
 const HAS_INKSCAPE = hasBinary("inkscape");
